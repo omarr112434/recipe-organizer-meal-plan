@@ -22,6 +22,7 @@ const need = require('./packages'); // the API's installed packages (backend/nod
 const path = require('node:path');
 const express = need('express');
 const recipesConfig = require('./config');
+const logger = require('../../backend/logger');
 const { createRecipeService } = require('./recipeService');
 const { createTagService } = require('./tagService');
 const { createShareService } = require('./shareService');
@@ -61,9 +62,18 @@ function createRecipeLibrary({ repo, images, notes, limits, publicLimits }) {
 }
 
 // The real setup: Neon (RECIPES_DATABASE_URL) + S3 bucket for photos + KMS key for the notes.
+// Without a Neon address (for example a fresh clone without the private .env) the recipes are kept in
+// memory, so the app still starts and works; they are lost on restart (same idea as DATA_STORE=memory).
 function createDefaultLibrary() {
   if (current) return current;
-  const repo = require('./repository/postgres').create({ databaseUrl: recipesConfig.databaseUrl });
+  let repo;
+  if (recipesConfig.databaseUrl) {
+    repo = require('./repository/postgres').create({ databaseUrl: recipesConfig.databaseUrl });
+  } else {
+    logger.warn('Recipe Library: RECIPES_DATABASE_URL is not set, so recipes are kept in memory and lost on restart. '
+      + 'Get the Neon settings privately from Ahmed Shakib (see recipe-library/README.md).', { event: 'recipes_memory_store' });
+    repo = require('./repository/memory').create();
+  }
   const images = require('./imageService').create({
     bucket: recipesConfig.imagesBucket,
     aws: recipesConfig.aws,

@@ -42,8 +42,11 @@ function readDatabaseUrl(project) {
   const file = path.join(project, 'backend', '.env');
   const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find((text) => text.startsWith('RECIPES_DATABASE_URL='));
   const url = line ? line.slice('RECIPES_DATABASE_URL='.length).trim() : '';
-  if (!url || url.includes('<password>')) {
-    throw new Error('RECIPES_DATABASE_URL in backend/.env is missing (see recipe-library/README.md).');
+  if (!url || /<[a-z-]+>/.test(url)) {
+    // a fresh clone without the private value: deploy anyway, the Lambda keeps recipes in memory
+    console.log('    note: RECIPES_DATABASE_URL is not set in backend/.env, so the Lambda keeps recipes in memory.');
+    console.log('          Get the Neon settings privately from Ahmed Shakib to use the real database.');
+    return '';
   }
   const parsed = new URL(url);
   if (parsed.username !== 'recipes_app') {
@@ -55,7 +58,11 @@ function readDatabaseUrl(project) {
   return url;
 }
 
+const deployState = { hasDbSecret: false };
+
 async function storeDatabaseSecret(secrets, url) {
+  if (!url) return null; // no Neon address: no secret (and no permission for one)
+  deployState.hasDbSecret = true;
   const created = await ignore(['ResourceExistsException'], secrets.send(new CreateSecretCommand({
     Name: RECIPES.secret, SecretString: url, Description: 'Recipe Library: Neon connection string for recipes_app (Team 07)'
   })));
@@ -139,12 +146,13 @@ function policyStatements(account, region, dbSecretArn, notesKeyArn) {
       Action: ['s3:PutObject', 's3:GetObject', 's3:DeleteObject'],
       Resource: [`arn:aws:s3:::${RECIPES.bucket}/recipes/*`]
     },
-    {
+    // only when there is a database secret (a clone without the private Neon settings has none)
+    ...(dbSecretArn ? [{
       Sid: 'ReadTheRecipesDbSecretOnly',
       Effect: 'Allow',
       Action: ['secretsmanager:GetSecretValue'],
       Resource: [dbSecretArn]
-    }
+    }] : [])
   ];
 }
 
@@ -152,7 +160,7 @@ function policyStatements(account, region, dbSecretArn, notesKeyArn) {
 function lambdaVariables() {
   return {
     RECIPE_SOURCE: 'library',
-    RECIPES_DATABASE_URL_SECRET_ID: RECIPES.secret,
+    ...(deployState.hasDbSecret ? { RECIPES_DATABASE_URL_SECRET_ID: RECIPES.secret } : {}),
     RECIPE_IMAGES_BUCKET: RECIPES.bucket,
     RECIPE_NOTES_KEY_ID: RECIPES.notesKeyAlias, // the key's name; the key itself never leaves KMS
     // presigned photo links must use the address the BROWSER reaches Floci on
@@ -235,4 +243,57 @@ async function uploadPages(s3, PutObjectCommand, project, webBucket) {
   return files.length;
 }
 
-module.exports = { RECIPES, readDatabaseUrl, uploadPages, storeDatabaseSecret, createImageBucket, createNotesKey, policyStatements, lambdaVariables, setUpMonitoring };
+// For SHOW-ON-FLOCI.bat (show.js): the Recipe Library's resources, read live from Floci.
+// Changes nothing and never prints a secret's value.
+async function show({ section, item, AWS, deployed }) {
+  const s3lib = require('@aws-sdk/client-s3');
+  const s3 = new s3lib.S3Client({ ...AWS, forcePathStyle: true });
+  const { SecretsManagerClient, DescribeSecretCommand } = require('@aws-sdk/client-secrets-manager');
+  const { KMSClient, DescribeKeyCommand } = require('@aws-sdk/client-kms');
+  const { IAMClient, GetRolePolicyCommand } = require('@aws-sdk/client-iam');
+  const { ApiGatewayV2Client, GetRoutesCommand } = require('@aws-sdk/client-apigatewayv2');
+  const { CloudWatchClient, DescribeAlarmsCommand } = require('@aws-sdk/client-cloudwatch');
+  const nameOf = (arn) => String(arn || '').split(/[:/]/).pop();
+
+  await section('Recipe Library (Ahmed Shakib): S3 photo bucket', async () => {
+    const block = await s3.send(new s3lib.GetPublicAccessBlockCommand({ Bucket: RECIPES.bucket }));
+    const blocked = Object.values(block.PublicAccessBlockConfiguration || {}).every(Boolean);
+    const encryption = await s3.send(new s3lib.GetBucketEncryptionCommand({ Bucket: RECIPES.bucket }));
+    const algorithm = encryption.ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm;
+    const cors = await s3.send(new s3lib.GetBucketCorsCommand({ Bucket: RECIPES.bucket }));
+    const photos = await s3.send(new s3lib.ListObjectsV2Command({ Bucket: RECIPES.bucket, Prefix: 'recipes/' }));
+    item('Bucket', `${RECIPES.bucket}: public access ${blocked ? 'BLOCKED' : 'open!'}, encrypted ${algorithm}, ${photos.KeyCount || 0} photo(s)`);
+    item('CORS (upload from)', cors.CORSRules[0].AllowedOrigins.join(', '));
+    const pages = await s3.send(new s3lib.ListObjectsV2Command({ Bucket: 'team07-meal-plan-web', Prefix: 'recipes/' }));
+    item('Pages in the website', `${pages.KeyCount || 0} files under recipes/`);
+  });
+
+  await section('Recipe Library: KMS key and Secrets Manager', async () => {
+    const key = await new KMSClient(AWS).send(new DescribeKeyCommand({ KeyId: RECIPES.notesKeyAlias }));
+    item('KMS key', `${RECIPES.notesKeyAlias}: ${key.KeyMetadata.KeyState}, ${key.KeyMetadata.Description}`);
+    try {
+      const secret = await new SecretsManagerClient(AWS).send(new DescribeSecretCommand({ SecretId: RECIPES.secret }));
+      item('Secret', `${secret.Name} (the value is never printed)`);
+    } catch {
+      item('Secret', 'none: no Neon address in backend/.env, the Lambda keeps recipes in memory');
+    }
+  });
+
+  await section('Recipe Library: IAM statements, API routes, alarms', async () => {
+    const role = nameOf(deployed.role);
+    const policy = await new IAMClient(AWS).send(new GetRolePolicyCommand({ RoleName: role, PolicyName: 'meal-plan-service-least-privilege' }));
+    const document = JSON.parse(decodeURIComponent(policy.PolicyDocument));
+    for (const statement of document.Statement.filter((s) => /^Recipe|RecipesDb/.test(s.Sid))) {
+      item(`IAM ${statement.Sid}`, `${[].concat(statement.Action).join(', ')} on ${[].concat(statement.Resource).map((r) => (r.startsWith('arn:aws:s3:::') ? r.slice(13) : nameOf(r))).join(', ')}`);
+    }
+    const routes = await new ApiGatewayV2Client(AWS).send(new GetRoutesCommand({ ApiId: deployed.apiId }));
+    const mine = (routes.Items || []).map((route) => route.RouteKey).filter((key) => RECIPES.routes.includes(key)).sort();
+    item('API Gateway routes', mine.join(', '));
+    const alarms = await new CloudWatchClient(AWS).send(new DescribeAlarmsCommand({ AlarmNamePrefix: 'recipes-' }));
+    for (const alarm of alarms.MetricAlarms || []) {
+      item('Alarm', `${alarm.AlarmName}: ${alarm.StateValue}, when ${alarm.MetricName} sum >= ${alarm.Threshold} in ${alarm.Period / 60} min`);
+    }
+  });
+}
+
+module.exports = { RECIPES, readDatabaseUrl, uploadPages, storeDatabaseSecret, createImageBucket, createNotesKey, policyStatements, lambdaVariables, setUpMonitoring, show };

@@ -7,7 +7,8 @@ const env = process.env;
 module.exports = {
   // Neon connection string for the least-privilege user recipes_app (see db/neon-setup.sql).
   // Neon requires TLS: keep ?sslmode=verify-full at the end.
-  databaseUrl: env.RECIPES_DATABASE_URL || '',
+  // The example value from .env.example (with <password>) counts as "not set".
+  databaseUrl: /<[a-z-]+>/.test(env.RECIPES_DATABASE_URL || '') ? '' : (env.RECIPES_DATABASE_URL || ''),
   // On the Lambda: the NAME of the Secrets Manager secret that holds the connection string (secrets.js)
   databaseUrlSecretId: env.RECIPES_DATABASE_URL_SECRET_ID || '',
   // The owner's connection string is deliberately NOT here: only db/migrate.js reads it, from

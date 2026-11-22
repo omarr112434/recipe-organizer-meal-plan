@@ -68,11 +68,28 @@ The auth service signs access tokens exactly as this API checks them (HS256, `su
   in `backend` once, which copies the secret into `import-service/.env` (never printed).
 - Proven by `tests/auth-compat.test.js`, which signs with Bassem's own `signAccessToken()`.
 
+## After cloning (what you need)
+
+1. `START.bat` (or `DEPLOY-FLOCI.bat`) as usual. They create `backend/.env` from `backend/.env.example`
+   (which has `RECIPE_SOURCE=library`), and the API makes the private photo bucket and the KMS notes key
+   on Floci by itself. Nothing else to do: the Recipe Library works.
+2. **For the real database:** replace the `RECIPES_DATABASE_URL=...<password>...` line in `backend/.env`
+   with the real one (get it privately from Ahmed Shakib, never through Git). Without it the recipes
+   are kept in memory and lost when the API restarts (the log says so).
+3. Tests: `cd backend && npm ci && npm test` (no database or Floci needed).
+
 ## Neon (already set up)
 
+Project `team07-recipe-library`, database `recipes`, users `neondb_owner` (tables) and `recipes_app` (the API).
 `backend/.env` (never committed) has `RECIPE_SOURCE=library` and `RECIPES_DATABASE_URL` (user
 `recipes_app`, `sslmode=verify-full`). The owner's `RECIPES_ADMIN_DATABASE_URL` is only in
 `recipe-library/.env` (never committed, see `.env.example` here): the running API never gets it.
+Schema changes: `npm run db:recipes` (safe to run again); notes saved before encryption existed:
+`npm run db:encrypt-notes` (already done).
+
+**Keep Floci's data:** the KMS key that encrypts the notes lives in Floci's saved data. Stop with
+`STOP.bat` as usual, but never delete the data (`docker compose ... down -v`): the notes in Neon could
+not be opened any more.
 
 ## For Bassem's import service
 
