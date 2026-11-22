@@ -1,27 +1,39 @@
-/* Same look as the lab Cloud Issue Tracker, plus the planner grid and the shopping list. */
+/* Kitchen theme, the same look as the login and sign-up pages (agreed with Omar):
+   herb-green header with hand-drawn ingredients, warm paper background, tomato accents,
+   serif headings. All class names and layout rules are unchanged, so the page scripts
+   (planner.js, shopping-list.js) work exactly as before. */
 * {
     box-sizing: border-box;
 }
 
 :root {
-    --navy: #203864;
-    --page: #f4f6f8;
-    --text: #1f2933;
-    --muted: #52606d;
-    --line: #d9e2ec;
-    --slot: #f8fafc;
-    --blue: #2f5bb7;
-    --green: #2f7d4f;
-    --red: #b42318;
-    --amber: #fff4d6;
+    --herb-deep: #1e3a2b;   /* header */
+    --herb: #2f7d4f;        /* links, ticks, success */
+    --tomato: #d64545;      /* main buttons, accents */
+    --tomato-dark: #a83232;
+    --saffron: #f2a541;     /* highlights */
+    --paper: #fffaf1;       /* cards */
+    --page: #f5ecdd;        /* page background */
+    --text: #2b2118;
+    --muted: #75655a;
+    --line: #ecdcc5;
+    --slot: #fffdf8;
+    --red: #b42318;         /* errors */
+    --amber: #fff1d6;
+    --focus: #2f5bb7;
+    --serif: Georgia, "Times New Roman", serif;
+    /* the old colour names, so any rule that still uses them keeps working */
+    --navy: var(--herb-deep);
+    --blue: var(--herb);
+    --green: var(--herb);
 }
 
 body {
     margin: 0;
-    font-family: Arial, sans-serif;
+    font-family: "Segoe UI", Arial, sans-serif;
     background: var(--page);
     color: var(--text);
-    line-height: 1.4;
+    line-height: 1.45;
 }
 
 [hidden] {
@@ -30,18 +42,35 @@ body {
 
 /* ---------- header ---------- */
 .app-header {
-    padding: 1.5rem 2rem;
-    background: var(--navy);
-    color: white;
+    padding: 1.25rem 2rem;
+    background-color: var(--herb-deep);
+    background-image: url("../img/pattern.svg"),
+                      radial-gradient(circle at 15% 0%, rgba(242, 165, 65, 0.18), transparent 45%);
+    color: #fdf6e9;
+    border-bottom: 4px solid var(--saffron);
 }
 
 .app-header h1 {
-    margin: 0 0 0.25rem;
+    margin: 0 0 0.15rem;
+    font-family: var(--serif);
+    font-size: 1.75rem;
 }
 
 .app-header p {
     margin: 0;
     opacity: 0.85;
+}
+
+.brand {
+    display: flex;
+    gap: 0.85rem;
+    align-items: center;
+}
+
+.brand-logo {
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: none;
 }
 
 .header-row {
@@ -58,28 +87,37 @@ body {
 }
 
 .app-nav a {
-    color: white;
+    color: #fdf6e9;
     text-decoration: none;
-    padding: 0.5rem 0.9rem;
-    border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.35);
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    font-weight: 600;
+}
+
+.app-nav a:hover {
+    background: rgba(255, 255, 255, 0.1);
 }
 
 .app-nav a[aria-current="page"] {
-    background: white;
-    color: var(--navy);
-    font-weight: 600;
+    background: var(--saffron);
+    border-color: var(--saffron);
+    color: var(--herb-deep);
 }
 
 /* ---------- shared bits ---------- */
 .panel {
-    background: white;
+    background: var(--paper);
     padding: 1.5rem;
-    border-radius: 10px;
+    border-radius: 0.9rem;
+    border-top: 6px solid var(--tomato);
+    box-shadow: 0 1px 0 var(--line), 0 14px 32px rgba(60, 35, 15, 0.1);
 }
 
 .panel h2 {
     margin-top: 0;
+    font-family: var(--serif);
+    font-size: 1.5rem;
 }
 
 label {
@@ -89,10 +127,12 @@ label {
 input,
 textarea {
     width: 100%;
-    padding: 0.6rem;
+    padding: 0.65rem 0.8rem;
     font: inherit;
-    border: 1px solid #bcccdc;
-    border-radius: 6px;
+    border: 1.5px solid var(--line);
+    border-radius: 0.6rem;
+    background: white;
+    color: var(--text);
 }
 
 button,
@@ -104,37 +144,47 @@ button,
 .button-primary,
 .button-link {
     display: inline-block;
-    padding: 0.65rem 1.1rem;
+    padding: 0.7rem 1.3rem;
     border: 0;
-    border-radius: 6px;
-    background: var(--navy);
+    border-radius: 999px;
+    background: var(--tomato);
+    box-shadow: 0 4px 0 var(--tomato-dark);
     color: white;
+    font-weight: 600;
     text-decoration: none;
+    transition: transform 0.1s, box-shadow 0.1s;
 }
 
 .button-primary:hover,
 .button-link:hover {
-    background: #2c4a83;
+    background: var(--tomato-dark);
+}
+
+.button-primary:active,
+.button-link:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--tomato-dark);
 }
 
 .button-quiet {
-    padding: 0.45rem 0.8rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    padding: 0.45rem 0.9rem;
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
     background: white;
     color: var(--text);
+    font-weight: 600;
     text-decoration: none;
 }
 
 .button-quiet:hover {
-    border-color: #9fb3c8;
+    border-color: #d9c4a5;
 }
 
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 .slot:focus-visible {
-    outline: 3px solid #7fa7f5;
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
 }
 
@@ -149,7 +199,7 @@ input:focus-visible,
 }
 
 .message.ok {
-    color: var(--green);
+    color: var(--herb);
 }
 
 .message.error {
@@ -160,7 +210,8 @@ input:focus-visible,
     padding: 2rem 1rem;
     text-align: center;
     border: 2px dashed var(--line);
-    border-radius: 10px;
+    border-radius: 0.9rem;
+    background: var(--slot);
 }
 
 .login-panel {
@@ -173,9 +224,18 @@ input:focus-visible,
     gap: 0.75rem;
 }
 
+.login-panel a {
+    color: var(--herb);
+    font-weight: 600;
+}
+
 .home {
     width: min(900px, 92%);
     margin: 2rem auto;
+}
+
+.home a {
+    color: var(--herb);
 }
 
 /* ---------- planner ---------- */
@@ -206,16 +266,18 @@ input:focus-visible,
 .recipe-item {
     width: 100%;
     text-align: left;
-    padding: 0.6rem 0.75rem;
+    padding: 0.65rem 0.8rem;
     border: 1px solid var(--line);
-    border-left: 4px solid var(--blue);
-    border-radius: 6px;
+    border-left: 5px solid var(--herb);
+    border-radius: 0.6rem;
     background: white;
+    color: var(--text);
+    font-weight: 600;
     cursor: grab;
 }
 
 .recipe-item:hover {
-    background: #eef3fb;
+    background: #f2f8f1;
 }
 
 .week-bar {
@@ -229,7 +291,7 @@ input:focus-visible,
 .week-bar h2 {
     margin: 0;
     text-align: center;
-    font-size: 1.2rem;
+    font-size: 1.3rem;
 }
 
 .picked-bar {
@@ -238,7 +300,7 @@ input:focus-visible,
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.6rem 0.9rem;
-    border-radius: 6px;
+    border-radius: 0.6rem;
     background: var(--amber);
     font-weight: 600;
 }
@@ -261,20 +323,21 @@ input:focus-visible,
 
 .day h3 {
     margin: 0;
-    font-size: 0.95rem;
+    font-family: var(--serif);
+    font-size: 1rem;
     text-align: center;
 }
 
 .day h3.today {
-    color: var(--blue);
+    color: var(--tomato);
 }
 
 .slot {
     min-width: 0;
     min-height: 4.5rem;
     padding: 0.4rem;
-    border: 1px dashed #bcccdc;
-    border-radius: 8px;
+    border: 1.5px dashed #e3d2b8;
+    border-radius: 0.6rem;
     background: var(--slot);
     display: grid;
     align-content: start;
@@ -283,31 +346,33 @@ input:focus-visible,
 
 .slot-label {
     font-size: 0.72rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
     color: var(--muted);
 }
 
 .slot.drag-over {
-    border: 2px solid var(--blue);
-    background: #eef3fb;
+    border: 2px solid var(--herb);
+    background: #f2f8f1;
 }
 
 .week-grid.placing .slot {
     cursor: pointer;
-    border-color: #d4a72c;
-    background: #fffbeb;
+    border-color: var(--saffron);
+    background: #fff8ea;
 }
 
 .chip {
     min-width: 0;
     display: grid;
     gap: 0.25rem;
-    padding: 0.35rem 0.45rem;
-    border-radius: 6px;
+    padding: 0.4rem 0.5rem;
+    border-radius: 0.5rem;
     background: white;
     border: 1px solid var(--line);
-    box-shadow: 0 1px 2px rgba(31, 41, 51, 0.08);
+    border-left: 4px solid var(--tomato);
+    box-shadow: 0 1px 2px rgba(60, 35, 15, 0.08);
     cursor: grab;
     font-size: 0.88rem;
 }
@@ -324,17 +389,17 @@ input:focus-visible,
 }
 
 .chip-button {
-    padding: 0.1rem 0.3rem;
+    padding: 0.1rem 0.35rem;
     font-size: 0.75rem;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: 999px;
     background: white;
     color: var(--muted);
 }
 
 .chip-button:hover {
     color: var(--text);
-    border-color: #9fb3c8;
+    border-color: #d9c4a5;
 }
 
 .plan-actions {
@@ -372,7 +437,7 @@ progress {
     width: 100%;
     height: 0.6rem;
     margin: 0.5rem 0 1rem;
-    accent-color: var(--green);
+    accent-color: var(--herb);
 }
 
 .items {
@@ -386,14 +451,14 @@ progress {
     grid-template-columns: auto 1fr auto;
     gap: 0.75rem;
     align-items: center;
-    padding: 0.65rem 0.25rem;
-    border-bottom: 1px solid var(--line);
+    padding: 0.7rem 0.25rem;
+    border-bottom: 1px dashed var(--line);
 }
 
 .item input[type="checkbox"] {
     width: 1.3rem;
     height: 1.3rem;
-    accent-color: var(--green);
+    accent-color: var(--herb);
 }
 
 .item-text {
@@ -410,7 +475,8 @@ progress {
 }
 
 .item-amount {
-    color: var(--navy);
+    color: var(--tomato-dark);
+    font-weight: 600;
 }
 
 .muted {
@@ -432,7 +498,7 @@ progress {
 
 .item.editing {
     grid-template-columns: 1fr;
-    background: #f8fafc;
+    background: #fff8ea;
 }
 
 .item-form {
@@ -510,10 +576,12 @@ progress {
     .panel {
         background: white;
         padding: 0;
+        box-shadow: none;
+        border: 0;
     }
 }
 
-/* ---------- Phase 1 feedback: out-of-date lists, removed recipes, added items, pantry ---------- */
+/* ---------- Phase 1 feedback (Omar): out-of-date lists, removed recipes, added items, pantry ---------- */
 
 .banner {
     display: flex;
@@ -522,17 +590,17 @@ progress {
     align-items: center;
     margin: 0.75rem 0;
     padding: 0.75rem 1rem;
-    border: 1px solid #d4a72c;
-    border-radius: 8px;
-    background: #fffbeb;
+    border: 1.5px solid var(--saffron);
+    border-radius: 0.6rem;
+    background: #fff8ea;
     font-weight: 600;
 }
 
 .warnings {
     margin: 0.5rem 0;
     padding: 0.6rem 1rem 0.6rem 2rem;
-    border-left: 4px solid #d4a72c;
-    background: #fffbeb;
+    border-left: 4px solid var(--saffron);
+    background: #fff8ea;
     color: var(--text);
     font-size: 0.9rem;
 }
@@ -540,7 +608,7 @@ progress {
 .chip.missing {
     cursor: default;
     border-style: dashed;
-    background: #fef2f2;
+    background: #fdf0ee;
 }
 
 .chip.missing .chip-title {
@@ -550,9 +618,9 @@ progress {
 }
 
 .button-danger {
-    padding: 0.5rem 0.9rem;
-    border: 1px solid var(--red);
-    border-radius: 6px;
+    padding: 0.5rem 1rem;
+    border: 1.5px solid var(--red);
+    border-radius: 999px;
     background: white;
     color: var(--red);
     font-weight: 600;
@@ -575,7 +643,8 @@ progress {
 .add-item-form h3 {
     grid-column: 1 / -1;
     margin: 0;
-    font-size: 1rem;
+    font-family: var(--serif);
+    font-size: 1.1rem;
 }
 
 .add-item-form label {
@@ -591,7 +660,7 @@ progress {
 .item-home {
     flex-basis: 100%;
     font-size: 0.85rem;
-    color: var(--green);
+    color: var(--herb);
 }
 
 .home-section {
@@ -600,6 +669,12 @@ progress {
 
 .home-section h3 {
     margin-bottom: 0.25rem;
+    font-family: var(--serif);
+}
+
+.home-section a {
+    color: var(--herb);
+    font-weight: 600;
 }
 
 .item.at-home {

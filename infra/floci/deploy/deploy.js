@@ -397,6 +397,7 @@ async function deployWebsite(apiBase) {
 
   const site = path.join(PROJECT, 'frontend');
   const files = ['index.html', 'planner.html', 'shopping-list.html', 'pantry.html', 'css/style.css', 'img/favicon.svg',
+    'img/logo.svg', 'img/pattern.svg', // header logo and background of the kitchen theme
     ...fs.readdirSync(path.join(site, 'js')).filter((name) => name.endsWith('.js') && name !== 'config.js').map((name) => `js/${name}`)];
   for (const file of files) {
     await s3.send(new PutObjectCommand({

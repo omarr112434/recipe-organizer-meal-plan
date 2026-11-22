@@ -5,8 +5,26 @@ Cloud Computing and Cloud Security (26CSCN29H), group project.
 | Service | Owner | Status |
 |---|---|---|
 | Recipe Library | Ahmed Shakib | not merged yet |
-| Import and Ingredient | Ahmed Bassem | not merged yet |
-| **Meal Plan and Shopping List** | **Omar Hany** | **done** (this code) |
+| Import and Ingredient | Ahmed Bassem | in progress |
+| **Authentication / identity** (shared) | **Ahmed Bassem** | **done** (`import-service/`) |
+| **Meal Plan and Shopping List** | **Omar Hany** | **done** (`backend/`, `frontend/`) |
+
+## Login and sign-up (Authentication service, `import-service/`)
+
+Real accounts replace the test tokens: sign-up with an emailed code, login with an emailed code
+(MFA, "trust this device for 2 days"), 15-minute access tokens renewed by a refresh cookie, and an
+admin page for users. Pages: `http://localhost:8080/auth/login.html` and `/auth/register.html`.
+
+- **`START.bat` deploys it automatically** on Floci (container `auth-deploy`): Lambda, API Gateway,
+  IAM, Secrets Manager, SES, DynamoDB, CloudWatch alarms and an EventBridge clean-up.
+  The website forwards `/auth/` and `/api/auth/` to it, so one login works on every page.
+- **It needs `import-service/.env`** (database passwords and secrets). It is **never in Git**: get it
+  privately from Ahmed Bassem. Without it the login part is skipped and everything else still runs.
+- The access token has exactly the format `backend/middleware/auth.js` checks, signed with the same
+  `JWT_SECRET` from `backend/.env`, so the Meal Plan API accepts it with no code change.
+- Codes sent by email are visible at http://localhost:4566/_aws/ses (Floci keeps them).
+- Details, endpoints and tests: `import-service/auth/README.md`; deployment: `import-service/infra/README.md`.
+- `DEPLOY-FLOCI.bat` (S3 website) does not include the login pages yet; there the test-token box is used.
 
 The Meal Plan and Shopping List service lets a user:
 
