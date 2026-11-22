@@ -2,6 +2,9 @@
 // Same behaviour as postgres.js (unique titles and tag names, version checks, tag links).
 const { AlreadyExistsError, VersionConflictError } = require('../../storage/errors');
 
+const { badRequest } = require('../../services/errors');
+
+const MAX_RECIPES = 500; // same limit as the trigger in db/001_recipes.sql
 const copy = (value) => (value ? structuredClone(value) : null);
 
 function create() {
@@ -57,7 +60,8 @@ function create() {
       return { id: tag.id, name: tag.name, createdAt: tag.createdAt };
     },
 
-    async renameTag(userId, id, name, nameLower) {
+    async renameTag(userId, id, name) {
+      const nameLower = name.toLowerCase();
       const tag = tags.get(id);
       if (!tag || tag.userId !== userId) return null;
       if (tagsOf(userId).some((other) => other.id !== id && other.nameLower === nameLower)) throw new AlreadyExistsError();
@@ -81,7 +85,8 @@ function create() {
     },
 
     // ---------- recipes ----------
-    async findDuplicate(userId, { titleLower, sourceUrl }, excludeId = null) {
+    async findDuplicate(userId, { title, sourceUrl }, excludeId = null) {
+      const titleLower = title ? title.toLowerCase() : '';
       for (const other of recipesOf(userId)) {
         if (other.id === excludeId) continue;
         if (titleLower && other.titleLower === titleLower) return 'title';
@@ -91,6 +96,7 @@ function create() {
     },
 
     async createRecipe(recipe) {
+      if (recipesOf(recipe.userId).length >= MAX_RECIPES) throw badRequest('Your library is full (500 recipes). Delete a recipe first.');
       assertUnique(recipe);
       assertOwnTags(recipe.userId, recipe.tagIds);
       recipes.set(recipe.id, copy(recipe));
