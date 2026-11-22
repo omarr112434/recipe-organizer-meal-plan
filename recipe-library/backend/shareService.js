@@ -70,10 +70,25 @@ function createShareService({ repo, images }) {
       ingredients: recipe.ingredients,
       steps: recipe.steps,
       notes: recipe.notes,
-      imageUrl: recipe.imageKey ? await images.viewUrl(recipe.imageKey) : null,
+      imageUrl: recipe.imageKey ? await photoForVisitor(recipe.imageKey) : null,
       updatedAt: recipe.updatedAt,
       expiresAt: recipe.expiresAt
     };
+  }
+
+  // The photo travels inside the answer (a data: image), never as an S3 address: the S3 file name is
+  // recipes/<owner id>/<recipe id>.ext and would reveal who shared it. Checked again by its real bytes.
+  const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+  async function photoForVisitor(key) {
+    try {
+      const bytes = await images.read(key);
+      const type = bytes && rules.photoTypeOf(bytes.subarray(0, rules.PHOTO_HEAD_BYTES));
+      if (!type || bytes.length > rules.IMAGE_MAX_BYTES) return null;
+      return `data:${MIME[type]};base64,${bytes.toString('base64')}`;
+    } catch (error) {
+      logger.warn('shared photo not loaded', { event: 'shared_photo_failed', reason: error.name });
+      return null; // the recipe still shows, without the photo
+    }
   }
 
   return { createShare, listShares, revokeShare, openShared };

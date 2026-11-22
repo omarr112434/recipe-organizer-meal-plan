@@ -23,7 +23,15 @@ let base;
 let server;
 let repo;
 const ids = {};
-const images = { viewUrl: async (key) => `http://localhost:4566/team07-recipe-images/${key}?X-Amz-Expires=600`, uploadUrl: async () => '', remove: async () => {} };
+const stored = new Map(); // pretend S3
+const images = {
+  viewUrl: async (key) => `http://localhost:4566/team07-recipe-images/${key}?X-Amz-Expires=600`,
+  uploadUrl: async () => '',
+  remove: async (key) => { stored.delete(key); },
+  head: async (key, n) => (stored.has(key) ? { bytes: stored.get(key).subarray(0, n), size: stored.get(key).length } : null),
+  read: async (key) => stored.get(key) || null
+};
+const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(32)]);
 
 const recipeBody = (title) => ({
   title,
@@ -181,6 +189,25 @@ test('SH12 guessed, changed or odd codes all give the same 404 (nothing to learn
     assert.equal(result.body.error.message, 'This link does not work: it is wrong, expired or was stopped.');
   }
   expectError(await req('POST', '/api/shared/open', { raw: `code=${ids.liveCode}`, contentType: 'application/x-www-form-urlencoded' }), 415);
+});
+
+test('SH15 a shared recipe WITH a photo: the picture comes inside the answer, the S3 address (owner id) never does', async () => {
+  const id = (await req('POST', '/api/recipes', { token: owner, body: recipeBody('Photo dish') })).body.id;
+  const link = (await req('POST', `/api/recipes/${id}/image`, { token: owner, body: { contentType: 'image/png', size: PNG.length } })).body;
+  stored.set(link.imageKey, PNG); // the browser uploads a real PNG
+  const saved = await req('PATCH', `/api/recipes/${id}`, { token: owner, body: { version: 1, imageKey: link.imageKey } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.match(saved.body.imageUrl, /team07-recipe-images\/recipes\//, 'the owner gets a normal short-lived link');
+
+  const { code } = (await req('POST', `/api/recipes/${id}/shares`, { token: owner, body: { hours: 1 } })).body;
+  const shared = await open(code);
+  assert.equal(shared.status, 200);
+  assert.ok(shared.body.imageUrl.startsWith('data:image/png;base64,'), 'the visitor gets the picture itself');
+  assert.equal(Buffer.from(shared.body.imageUrl.split(',')[1], 'base64').equals(PNG), true);
+  const text = JSON.stringify(shared.body);
+  assert.equal(text.includes(ownerId), false, 'no owner id anywhere, also not in the photo');
+  assert.equal(text.includes(id), false, 'no recipe id anywhere');
+  assert.equal(text.includes('team07-recipe-images'), false, 'no S3 address');
 });
 
 test('SH13 a login token does not change what a shared link shows (no extra data for logged-in users)', async () => {

@@ -50,6 +50,18 @@ function create({ bucket, aws, publicEndpoint, uploadLinkSeconds = 300, viewLink
       }
     },
 
+    // The whole photo (at most 2 MB, checked at upload). Used for shared links, so a visitor gets the
+    // picture itself and never the S3 address, which contains the owner's user id.
+    async read(key) {
+      try {
+        const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        return Buffer.from(await result.Body.transformToByteArray());
+      } catch (error) {
+        if (error.name === 'NoSuchKey' || (error.$metadata && error.$metadata.httpStatusCode === 404)) return null;
+        throw error;
+      }
+    },
+
     async remove(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     }
