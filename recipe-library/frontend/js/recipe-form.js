@@ -126,8 +126,15 @@ async function uploadPhoto(recipe) {
   const link = await api(`/recipes/${encodeURIComponent(recipe.id)}/image`, {
     method: 'POST', body: { contentType: file.type, size: file.size }
   });
-  const upload = await fetch(link.uploadUrl, { method: 'PUT', headers: link.headers, body: file });
-  if (!upload.ok) throw new Error('The photo could not be uploaded. The recipe itself is saved.');
+  let upload;
+  try {
+    upload = await fetch(link.uploadUrl, { method: 'PUT', headers: link.headers, body: file });
+  } catch {
+    upload = null; // network or CORS refusal: the browser gives no details
+  }
+  if (!upload || !upload.ok) {
+    throw new Error('The recipe is saved, but the photo could not be uploaded. Press "Save recipe" to try the photo again.');
+  }
   return api(`/recipes/${encodeURIComponent(recipe.id)}`, {
     method: 'PATCH', body: { version: recipe.version, imageKey: link.imageKey }
   });

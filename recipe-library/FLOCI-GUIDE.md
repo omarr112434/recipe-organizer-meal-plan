@@ -46,9 +46,16 @@ floci s3api put-public-access-block --bucket team07-recipe-images --public-acces
 floci s3api put-bucket-encryption --bucket team07-recipe-images --server-side-encryption-configuration 'Rules=[{ApplyServerSideEncryptionByDefault={SSEAlgorithm=AES256}}]'
 ```
 
+```powershell
+floci s3api put-bucket-cors --bucket team07-recipe-images --cors-configuration 'CORSRules=[{AllowedOrigins=[http://localhost:8080,http://localhost:4566,http://team07-meal-plan-web.s3-website-us-east-1.localhost:4566],AllowedMethods=[GET,PUT],AllowedHeaders=[content-type],MaxAgeSeconds=600}]'
+```
+
 - Line 1 = **make bucket** (`mb`).
 - Line 2 = lock the door for the public: no public links, ever.
 - Line 3 = every file is **encrypted** on disk (AES-256).
+- Line 4 = **CORS**: the website (`localhost:8080`) and the bucket (`localhost:4566`) are different addresses, so
+  before uploading, the browser asks the bucket "may this website send you a file?". This rule says yes **only
+  for our own pages**. Without it the browser refuses and says "Failed to fetch". Any other website still gets 403.
 
 **Check it worked:**
 
