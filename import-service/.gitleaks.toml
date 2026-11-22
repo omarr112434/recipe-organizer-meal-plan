@@ -18,11 +18,17 @@ regex = '''JWT_SECRET\s*=\s*([A-Za-z0-9+/=_\-]{32,})'''
 secretGroup = 1
 
 [allowlist]
-description = "Placeholders and Floci's dummy credentials are not secrets"
+description = "Placeholders and made-up test values are not secrets"
 regexes = [
   '''change-me''',
   '''<password>''',
   '''x{32,}''',
+  # Made-up passwords used ONLY by the security tests (wrong-password and lock-out checks).
+  # No real account uses them.
+  '''Wrong-Pass-123''',
+  # A deliberately UNSIGNED token ("alg": "none", empty signature) used to prove the server
+  # refuses it. It has no signature, so it can't be a leaked key.
+  '''eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0\.[A-Za-z0-9_-]+\.''',
 ]
 paths = [
   '''(^|/)\.env\.example$''',
