@@ -170,9 +170,12 @@ async function createTables(build) {
 }
 
 async function createLogGroup() {
-  await ignore(['ResourceAlreadyExistsException'], logs.send(new CreateLogGroupCommand({ logGroupName: NAMES.logGroup })));
-  // keep logs 14 days: enough for the coursework, and old logs don't pile up
-  await logs.send(new PutRetentionPolicyCommand({ logGroupName: NAMES.logGroup, retentionInDays: 14 }));
+  // the app's own log group, and the one Lambda writes its runtime output to
+  for (const logGroupName of [NAMES.logGroup, `/aws/lambda/${NAMES.fn}`]) {
+    await ignore(['ResourceAlreadyExistsException'], logs.send(new CreateLogGroupCommand({ logGroupName })));
+    // keep logs 14 days: enough for the coursework, and old logs don't pile up
+    await logs.send(new PutRetentionPolicyCommand({ logGroupName, retentionInDays: 14 }));
+  }
 }
 
 function leastPrivilegePolicy(account, secretArn, extraStatements = []) {
@@ -427,7 +430,17 @@ async function deployWebsite(apiBase) {
     ''
   ].join('\n');
   await s3.send(new PutObjectCommand({ Bucket: NAMES.webBucket, Key: 'js/config.js', Body: config, ContentType: TYPES['.js'], CacheControl: 'no-cache' }));
-  return files.length + 1;
+  // The pages load the login helper from /auth/js/auth-refresh.js, which the Auth service serves in
+  // Docker mode (START.bat). The S3 site has no login service yet, so it gets an empty stand-in
+  // instead of a 404 (the test-token box is used there).
+  await s3.send(new PutObjectCommand({
+    Bucket: NAMES.webBucket,
+    Key: 'auth/js/auth-refresh.js',
+    Body: '// The login service is not part of the S3 deployment yet: the pages use the test-token box.\n',
+    ContentType: TYPES['.js'],
+    CacheControl: 'no-cache'
+  }));
+  return files.length + 2;
 }
 
 async function setUpMonitoring() {
@@ -500,7 +513,7 @@ async function main() {
   const tables = await createTables(pkg.build);
   done(tables.created.length ? `created ${tables.created.join(', ')}` : 'already there (data kept)');
 
-  step('CloudWatch Logs: log group with 14-day retention');
+  step('CloudWatch Logs: log groups with 14-day retention');
   await createLogGroup();
   done(NAMES.logGroup);
 
