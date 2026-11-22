@@ -54,7 +54,7 @@ echo "$LAST" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{
 echo "$LAST" | grep -qiE 'password|Wrong-Pass|code is' && bad "logs must not contain secrets" || ok "no password or code in the logs"
 SUM="$($AWS cloudwatch get-metric-statistics --namespace RecipeOrganizer/Auth --metric-name FailedLogins \
   --start-time "$(date -u -d '-60 min' +%Y-%m-%dT%H:%M:%SZ)" --end-time "$(date -u -d '+5 min' +%Y-%m-%dT%H:%M:%SZ)" \
-  --period 3600 --statistics Sum --query 'Datapoints[0].Sum' --output text)"
+  --period 300 --statistics Sum --query 'sum(Datapoints[].Sum)' --output text)"
 case "$SUM" in ""|None|0|0.0) bad "FailedLogins metric counts wrong logins (got $SUM)";; *) ok "FailedLogins metric counts wrong logins ($SUM in the last hour)";; esac
 A="$($AWS cloudwatch describe-alarms --query 'length(MetricAlarms[?starts_with(AlarmName,`auth-`)])' --output text)"
 [ "$A" = 4 ] && ok "4 alarms exist (brute force, token theft, server errors, forbidden)" || bad "alarms ($A)"

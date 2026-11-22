@@ -74,15 +74,42 @@
     });
   }
 
-  // A nav link with id="nav-account" says "Log in" when logged out and "Log out" when logged in.
+  // This script ADDS the login links to the page (the pages don't hard-code them), so if the
+  // auth service isn't there (e.g. the S3-only setup), no broken link appears at all.
+  //  - the main menu (.app-nav) gets "Log in" or "Log out"
+  //  - the "You are not logged in" box (#login-panel) gets "Log in or create an account"
   document.addEventListener('DOMContentLoaded', () => {
-    const link = document.querySelector('#nav-account');
-    if (!link || !readToken()) return;
-    link.textContent = 'Log out';
-    link.addEventListener('click', (event) => {
-      event.preventDefault();
-      window.authLogout();
-    });
+    const nav = document.querySelector('.app-nav');
+    if (nav && !document.querySelector('#nav-account')) {
+      const link = document.createElement('a');
+      link.id = 'nav-account';
+      if (readToken()) {
+        link.href = '#';
+        link.textContent = 'Log out';
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          window.authLogout();
+        });
+      } else {
+        link.href = '/auth/login.html';
+        link.textContent = 'Log in';
+      }
+      nav.append(link);
+    }
+
+    const panel = document.querySelector('#login-panel');
+    if (panel && !panel.querySelector('.auth-links')) {
+      const line = document.createElement('p');
+      line.className = 'auth-links';
+      const login = document.createElement('a');
+      login.href = '/auth/login.html';
+      login.textContent = 'Log in';
+      const register = document.createElement('a');
+      register.href = '/auth/register.html';
+      register.textContent = 'create an account';
+      line.append(login, ' or ', register, '.');
+      panel.querySelector('h2').after(line);
+    }
   });
 
   // For a "Log out" button: window.authLogout()
