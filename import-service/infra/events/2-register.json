@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "rawPath": "/api/auth/register",
+  "rawQueryString": "",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "sourceIp": "127.0.0.1"
+    }
+  },
+  "isBase64Encoded": false,
+  "body": "{\"displayName\":\"Test Chef\",\"email\":\"testchef123@gmail.com\",\"password\":\"Kitchen-Garden-42\",\"confirmPassword\":\"Kitchen-Garden-42\"}"
+}

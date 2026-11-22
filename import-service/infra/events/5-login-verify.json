@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "rawPath": "/api/auth/login/verify",
+  "rawQueryString": "",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/api/auth/login/verify",
+      "sourceIp": "127.0.0.1"
+    }
+  },
+  "isBase64Encoded": false,
+  "body": "{\"mfaToken\":\"PASTE_MFA_TOKEN_HERE\",\"code\":\"123456\",\"trustDevice\":false}"
+}
