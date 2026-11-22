@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <!-- one tile of hand-drawn ingredients, repeated as the kitchen-side background -->
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- tomato -->
+    <circle cx="28" cy="30" r="12"/>
+    <path d="M22 19c3 3 9 3 12 0M28 18v-5"/>
+    <!-- leaf / herb -->
+    <path d="M112 18c14 2 20 12 18 26-14-2-20-12-18-26z"/>
+    <path d="M114 22l14 20"/>
+    <!-- carrot -->
+    <path d="M60 92l26-26 6 6-26 26z"/>
+    <path d="M90 64l6-8M93 68l8-4M88 62l2-9"/>
+    <!-- spoon -->
+    <ellipse cx="128" cy="96" rx="7" ry="10"/>
+    <path d="M128 106v30"/>
+    <!-- chili -->
+    <path d="M22 120c10 4 24 2 30-10 2 10-10 24-30 10z"/>
+    <path d="M52 110l6-6"/>
+    <!-- small dots like spices -->
+    <circle cx="80" cy="140" r="1.6"/>
+    <circle cx="90" cy="146" r="1.6"/>
+    <circle cx="74" cy="150" r="1.6"/>
+    <circle cx="150" cy="60" r="1.6"/>
+    <circle cx="60" cy="40" r="1.6"/>
+  </g>
+</svg>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create account | Recipe Organizer</title>
+    <link rel="stylesheet" href="css/auth.css">
+    <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+</head>
+<body class="split-page">
+
+<!-- Left: the kitchen -->
+<aside class="kitchen-side">
+    <a class="brand" href="/index.html">
+        <img src="img/logo.svg" alt="">
+        Recipe Organizer
+    </a>
+    <div class="kitchen-copy">
+        <p class="eyebrow">Free for home cooks</p>
+        <h1>Cook more, <em>waste less.</em></h1>
+        <img class="food-art" src="img/food-art.svg" alt="">
+        <ul class="food-points">
+            <li><span>1</span>Import recipes from any website</li>
+            <li><span>2</span>Plan breakfast, lunch and dinner</li>
+            <li><span>3</span>One list, so you never buy twice</li>
+        </ul>
+    </div>
+</aside>
+
+<!-- Right: the recipe card with the form -->
+<main class="form-side">
+    <div>
+        <!-- Step 1: the sign-up form -->
+        <section id="register-step" class="panel">
+            <span class="card-tab">New account</span>
+            <h2>Join the kitchen</h2>
+            <p class="lead">It takes a minute. We'll email you a code to confirm.</p>
+            <form id="register-form" novalidate>
+                <label for="displayName">Name</label>
+                <input id="displayName" name="displayName" type="text" maxlength="60" autocomplete="name" required>
+
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" maxlength="254" autocomplete="email" required>
+
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" maxlength="72" autocomplete="new-password" required>
+                <p class="hint">At least 10 characters, with upper-case, lower-case and a number.</p>
+
+                <label for="confirmPassword">Confirm password</label>
+                <input id="confirmPassword" name="confirmPassword" type="password" maxlength="72" autocomplete="new-password" required>
+
+                <p id="register-error" class="error" role="alert"></p>
+                <button type="submit" class="button-primary">Create my account</button>
+            </form>
+            <p class="switch">Already cooking with us? <a href="login.html">Log in</a></p>
+        </section>
+
+        <!-- Step 2: enter the 6-digit code sent by email -->
+        <section id="verify-step" class="panel" hidden>
+            <span class="card-tab">Step 2 of 2</span>
+            <h2>Check your email</h2>
+            <p id="verify-info" class="lead"></p>
+            <form id="verify-form" novalidate>
+                <label for="code">6-digit code</label>
+                <input id="code" name="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+                <p id="verify-error" class="error" role="alert"></p>
+                <button type="submit" class="button-primary">Confirm and start cooking</button>
+            </form>
+            <button id="resend-button" type="button" class="button-link">Send a new code</button>
+        </section>
+
+        <!-- Step 3: verified and logged in (the page then opens the planner by itself) -->
+        <section id="done-step" class="panel" hidden>
+            <span class="card-tab">Ready</span>
+            <h2>Welcome to the kitchen!</h2>
+            <p id="done-info" class="lead"></p>
+            <a class="button-primary" href="/planner.html">Open my meal planner</a>
+        </section>
+    </div>
+</main>
+
+<script src="js/auth-api.js"></script>
+<script src="js/register.js"></script>
+</body>
+</html>

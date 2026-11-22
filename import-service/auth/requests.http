@@ -1,0 +1,98 @@
+# Auth service on Floci, like Postman. Needs the VS Code extension "REST Client".
+# Click "Send Request" above each request. Answers open on the right.
+# Every request goes through API Gateway -> Lambda auth-api (the real deployed path).
+
+@base = http://recipeauth.execute-api.localhost.floci.io:4566
+@email = testchef123@gmail.com
+@password = Kitchen-Garden-42
+
+### 1. Health: is the Lambda alive?  -> 200 {"status":"ok"}
+GET {{base}}/api/import-service/health
+
+### 2. Sign up  -> 202 (then read the code at http://localhost:4566/_aws/ses)
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{ "displayName": "Test Chef", "email": "{{email}}", "password": "{{password}}", "confirmPassword": "{{password}}" }
+
+### 3. Verify the email (put the code from the SES page)  -> 200 + accessToken (logged in)
+POST {{base}}/api/auth/verify-email
+Content-Type: application/json
+
+{ "email": "{{email}}", "code": "123456" }
+
+### 4. Log in, step 1  -> 202 + mfaToken (a new code is emailed)
+# @name login
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+### 5. Log in, step 2 (the mfaToken from 4 is filled in for you; put the new code)  -> 200 + accessToken
+# @name verify
+POST {{base}}/api/auth/login/verify
+Content-Type: application/json
+
+{ "mfaToken": "{{login.response.body.mfaToken}}", "code": "123456", "trustDevice": false }
+
+### 6. New access token from the refresh cookie  -> 200
+POST {{base}}/api/auth/refresh
+Content-Type: application/json
+
+{}
+
+### 7. Admin list with the token from 5  -> 200 if admin, 403 if normal user
+GET {{base}}/api/admin/users
+Authorization: Bearer {{verify.response.body.accessToken}}
+
+### 8. Omar's Meal Plan API accepts the same token  -> 200
+GET http://localhost:3000/api/recipes
+Authorization: Bearer {{verify.response.body.accessToken}}
+
+### 9. Log out  -> 204
+POST {{base}}/api/auth/logout
+Content-Type: application/json
+
+{}
+
+# ---------------------------------------------------------------- security checks (all should FAIL safely)
+
+### S1. Wrong password  -> 401 "Email or password is wrong."
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "Wrong-Pass-123" }
+
+### S2. Unknown email gives the SAME answer as S1 (no hint which emails exist)  -> 401
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "nobody-here@gmail.com", "password": "Wrong-Pass-123" }
+
+### S3. Sneak in "role": "admin"  -> 400 "Unknown field: role"
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}", "role": "admin" }
+
+### S4. SQL injection in the email  -> 400 "Enter a valid email."
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "x'); DROP TABLE users; --@a.com", "password": "x" }
+
+### S5. Admin route without a token  -> 401
+GET {{base}}/api/admin/users
+
+### S6. A fake token with "alg": "none" and role admin  -> 401
+GET {{base}}/api/admin/users
+Authorization: Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJ4Iiwicm9sZSI6ImFkbWluIiwiZXhwIjo5OTk5OTk5OTk5fQ.
+
+### S7. Not JSON  -> 415
+POST {{base}}/api/auth/login
+Content-Type: text/plain
+
+email=a@b.com
+
+### S8. A method/route that is not on the gateway list  -> 404 {"message":"Not Found"} (code never runs)
+PUT {{base}}/api/admin/users/123

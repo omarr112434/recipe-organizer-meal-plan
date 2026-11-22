@@ -8,13 +8,18 @@
     <title>Meal planner | Recipe Organizer</title>
     <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="css/style.css">
+    <!-- Login (auth service): keeps the session alive and adds the Log in / Log out links -->
+    <script src="/auth/js/auth-refresh.js"></script>
 </head>
 <body>
 <header class="app-header">
     <div class="header-row">
-        <div>
-            <h1>Recipe Organizer</h1>
-            <p>Plan your week, then get one shopping list.</p>
+        <div class="brand">
+            <img class="brand-logo" src="img/logo.svg" alt="">
+            <div>
+                <h1>Recipe Organizer</h1>
+                <p>Plan your week, then get one shopping list.</p>
+            </div>
         </div>
         <nav class="app-nav" aria-label="Main">
             <a href="planner.html" aria-current="page">Meal planner</a>

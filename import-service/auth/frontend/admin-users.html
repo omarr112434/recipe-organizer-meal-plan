@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage users | Recipe Organizer</title>
+    <link rel="stylesheet" href="css/auth.css">
+    <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+    <script src="js/auth-refresh.js"></script>
+</head>
+<body>
+<header class="top-bar">
+    <a class="brand" href="/index.html">
+        <img src="img/logo.svg" alt="">
+        Recipe Organizer
+    </a>
+    <span class="badge">Admin</span>
+</header>
+
+<main class="admin-page">
+    <section class="panel">
+        <span class="card-tab">Kitchen office</span>
+        <div class="admin-top">
+            <h2>Users</h2>
+            <button id="logout-button" type="button" class="button-link">Log out</button>
+        </div>
+
+        <form id="search-form" class="search-row" role="search">
+            <label for="search" class="visually-hidden">Search by email or name</label>
+            <input id="search" type="search" maxlength="100" placeholder="Search by email or name">
+            <button type="submit" class="button-small">Search</button>
+        </form>
+
+        <p id="message" class="error" role="alert"></p>
+
+        <table class="users-table">
+            <thead>
+            <tr><th>Email</th><th>Name</th><th>Verified</th><th>Role</th><th>Created</th><th></th></tr>
+            </thead>
+            <tbody id="users-body"></tbody>
+        </table>
+
+        <div class="pager">
+            <button id="prev-page" type="button" class="button-small">Previous</button>
+            <span id="page-info"></span>
+            <button id="next-page" type="button" class="button-small">Next</button>
+        </div>
+    </section>
+</main>
+
+<script src="js/admin-users.js"></script>
+</body>
+</html>

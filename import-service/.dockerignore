@@ -1,0 +1,12 @@
+# Never put secrets, tests or local tools into the image
+.env
+.env.*
+node_modules
+auth/tests
+tests
+auth/db
+auth/scripts
+db
+scripts
+*.zip
+out

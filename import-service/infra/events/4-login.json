@@ -1,0 +1,17 @@
+{
+  "version": "2.0",
+  "rawPath": "/api/auth/login",
+  "rawQueryString": "",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "requestContext": {
+    "http": {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "sourceIp": "127.0.0.1"
+    }
+  },
+  "isBase64Encoded": false,
+  "body": "{\"email\":\"testchef123@gmail.com\",\"password\":\"Kitchen-Garden-42\"}"
+}

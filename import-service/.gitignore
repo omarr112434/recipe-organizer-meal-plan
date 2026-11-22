@@ -1,0 +1,17 @@
+# Secrets: every .env variant is ignored, only the example with placeholders is committed
+.env
+.env.*
+!.env.example
+
+# Build and test output
+node_modules/
+out/
+*.zip
+coverage/
+
+# Never commit keys, certificates or database dumps
+*.pem
+*.key
+*.p12
+*.sql.gz
+*.dump

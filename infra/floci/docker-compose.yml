@@ -52,6 +52,29 @@ services:
       - floci
     restart: unless-stopped
 
+  # Auth service (Ahmed Bassem). This one-shot container DEPLOYS it to Floci and exits:
+  # Lambda + API Gateway + IAM + Secrets Manager + SES + DynamoDB + CloudWatch + EventBridge
+  # (import-service/infra/deploy/deploy.sh). The website then reaches it through API Gateway.
+  # Secrets come from import-service/.env (never committed; if it is missing, auth is simply skipped).
+  # JWT_SECRET comes from backend/.env (listed LAST, so it wins): the API and auth always share it.
+  auth-deploy:
+    profiles: ["app"]
+    build:
+      context: ../../import-service
+      dockerfile: infra/deploy/Dockerfile
+    env_file:
+      - path: ../../import-service/.env
+        required: false
+      - path: ../../backend/.env
+    environment:
+      AWS_ENDPOINT_URL: http://floci:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test       # Floci's dummy keys, not a secret
+      AWS_SECRET_ACCESS_KEY: test
+    depends_on:
+      - floci
+    restart: "no"
+
   web:
     profiles: ["app"]
     build: ../../frontend

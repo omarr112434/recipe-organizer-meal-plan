@@ -8,13 +8,18 @@
     <title>Recipe Organizer</title>
     <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="css/style.css">
+    <!-- Login (auth service): keeps the session alive and adds the Log in / Log out links -->
+    <script src="/auth/js/auth-refresh.js"></script>
 </head>
 <body>
 <header class="app-header">
     <div class="header-row">
-        <div>
-            <h1>Recipe Organizer</h1>
-            <p>Team 07: Recipe Organizer + Meal Plan</p>
+        <div class="brand">
+            <img class="brand-logo" src="img/logo.svg" alt="">
+            <div>
+                <h1>Recipe Organizer</h1>
+                <p>Your recipes, your week, one shopping list.</p>
+            </div>
         </div>
         <nav class="app-nav" aria-label="Main">
             <a href="planner.html">Meal planner</a>
@@ -29,7 +34,7 @@
         <h2>Meal Plan and Shopping List service</h2>
         <p>Put recipes into the days of the week, then get one shopping list with everything added up. Tell the pantry what you already have at home and the list only shows what is missing, so nothing gets bought twice.</p>
         <p><a class="button-link" href="planner.html">Open the meal planner</a></p>
-        <p class="hint">The recipe library, URL import and login pages come from the other two services and will be linked here once they are merged.</p>
+        <p class="hint"><a href="/auth/login.html">Log in</a> or <a href="/auth/register.html">create an account</a>. The recipe library and URL import come from the other services.</p>
     </section>
 </main>
 </body>

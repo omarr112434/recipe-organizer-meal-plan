@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log in | Recipe Organizer</title>
+    <link rel="stylesheet" href="css/auth.css">
+    <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+</head>
+<body class="split-page">
+
+<!-- Left: the kitchen -->
+<aside class="kitchen-side">
+    <a class="brand" href="/index.html">
+        <img src="img/logo.svg" alt="">
+        Recipe Organizer
+    </a>
+    <div class="kitchen-copy">
+        <p class="eyebrow">Welcome back, chef</p>
+        <h1>Your recipes, your week, <em>one shopping list.</em></h1>
+        <img class="food-art" src="img/food-art.svg" alt="">
+        <ul class="food-points">
+            <li><span>1</span>Save recipes from anywhere</li>
+            <li><span>2</span>Drag them onto your week</li>
+            <li><span>3</span>Get one grocery list for the whole week</li>
+        </ul>
+    </div>
+</aside>
+
+<!-- Right: the recipe card with the form -->
+<main class="form-side">
+    <div>
+        <!-- Step 1: email + password -->
+        <section id="password-step" class="panel">
+            <span class="card-tab">Log in</span>
+            <h2>Good to see you</h2>
+            <p class="lead">Log in to open your meal planner.</p>
+            <form id="login-form" novalidate>
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" maxlength="254" autocomplete="username" required>
+
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" maxlength="200" autocomplete="current-password" required>
+
+                <p id="login-error" class="error" role="alert"></p>
+                <button type="submit" class="button-primary">Log in</button>
+            </form>
+            <p class="switch">New here? <a href="register.html">Create an account</a></p>
+        </section>
+
+        <!-- Step 2: the 6-digit code sent by email -->
+        <section id="code-step" class="panel" hidden>
+            <span class="card-tab">Step 2 of 2</span>
+            <h2>Check your email</h2>
+            <p id="code-info" class="lead"></p>
+            <form id="code-form" novalidate>
+                <label for="code">6-digit code</label>
+                <input id="code" name="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+
+                <label class="checkbox">
+                    <input id="trust-device" type="checkbox">
+                    Trust this device for 2 days
+                </label>
+
+                <p id="code-error" class="error" role="alert"></p>
+                <button type="submit" class="button-primary">Confirm</button>
+            </form>
+            <button id="resend-button" type="button" class="button-link">Send a new code</button>
+        </section>
+
+        <!-- Step 3: logged in -->
+        <section id="done-step" class="panel" hidden>
+            <span class="card-tab">Ready</span>
+            <h2>You're in!</h2>
+            <p id="done-info" class="lead"></p>
+            <a class="button-primary" href="/planner.html">Open my meal planner</a>
+            <a id="admin-link" class="button-link" href="admin-users.html" hidden>Manage users (admin)</a>
+        </section>
+    </div>
+</main>
+
+<script src="js/auth-api.js"></script>
+<script src="js/login.js"></script>
+</body>
+</html>
