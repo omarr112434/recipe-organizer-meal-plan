@@ -37,13 +37,20 @@ Outside this folder (small "Integration" commits): `backend/app.js` mounts it, `
 | POST | /api/recipes/{id}/image `{ contentType, size }` | 201 upload link / 400 / 401 / 404 / 413 / 415 |
 | GET / POST | /api/tags | 200 / 201 / 400 / 401 / 409 |
 | PATCH / DELETE | /api/tags/{id} | 200 / 204 / 400 / 401 / 404 / 409 |
+| POST | /api/recipes/{id}/shares `{ hours }` (1 to 168) | 201 `{ id, code, expiresAt }` (code shown once) / 400 / 401 / 404 |
+| GET | /api/recipes/{id}/shares | 200 active links `{ id, createdAt, expiresAt, viewCount }` / 401 / 404 |
+| DELETE | /api/recipes/{id}/shares/{shareId} | 204 (the link stops at once) / 401 / 404 |
+| POST | /api/shared/open `{ code }` (**no login**) | 200 read-only recipe / 404 / 415 / 429 |
+
+Saving a photo name (`PATCH` with `imageKey`) also checks the uploaded file's real bytes: not a real
+JPEG/PNG/WebP, or a type that differs from the name → 415 and the file is deleted; over 2 MB → 413.
 
 Every route can also answer 429 (too many requests) and 503 (database busy or unreachable).
 
 ## Pages (through the website on localhost:8080)
 
 `/recipes/recipes.html` (list, search, tag filter, tags), `/recipes/recipe-form.html` (create / edit,
-`?id=` to edit), `/recipes/recipe.html?id=` (one recipe, servings, delete). "Recipes" is in every menu.
+`?id=` to edit), `/recipes/recipe.html?id=` (one recipe, servings, delete, share links), `/recipes/shared.html#<code>` (what a friend sees, no login). "Recipes" is in every menu.
 
 ## Login (compatible with the auth service)
 
