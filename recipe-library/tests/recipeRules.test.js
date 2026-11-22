@@ -133,3 +133,14 @@ test('list query: page must be 1..1000, search text up to 50 characters', () => 
   assert.equal(status(() => rules.listQuery({ q: 'x'.repeat(51) })), 400);
   assert.equal(status(() => rules.listQuery({ q: ['a', 'b'] })), 400);
 });
+
+test('photo type comes from the file bytes (magic number), not the label', () => {
+  const pad = (hex) => Buffer.concat([Buffer.from(hex, 'hex'), Buffer.alloc(16)]);
+  assert.equal(rules.photoTypeOf(pad('ffd8ffe0')), 'jpg');
+  assert.equal(rules.photoTypeOf(pad('89504e470d0a1a0a')), 'png');
+  assert.equal(rules.photoTypeOf(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(8)])), 'webp');
+  assert.equal(rules.photoTypeOf(Buffer.from('<html><body>hello</body></html>')), null);
+  assert.equal(rules.photoTypeOf(pad('474946383961')), null, 'GIF is not accepted');
+  assert.equal(rules.photoTypeOf(Buffer.from('RIFF')), null, 'too short');
+  assert.equal(rules.extensionOfKey('recipes/u/r.webp'), 'webp');
+});

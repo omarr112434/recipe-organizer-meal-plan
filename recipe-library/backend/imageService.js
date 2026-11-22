@@ -36,6 +36,20 @@ function create({ bucket, aws, publicEndpoint, uploadLinkSeconds = 300, viewLink
       return getSignedUrl(signer, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: viewLinkSeconds });
     },
 
+    // The first bytes of an uploaded photo (to check its real type) and its full size.
+    // Returns null when there is no such file (nothing was uploaded).
+    async head(key, bytes) {
+      try {
+        const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${bytes - 1}` }));
+        const data = Buffer.from(await result.Body.transformToByteArray());
+        const total = /\/(\d+)$/.exec(result.ContentRange || '');
+        return { bytes: data, size: total ? Number(total[1]) : Number(result.ContentLength || data.length) };
+      } catch (error) {
+        if (error.name === 'NoSuchKey' || error.name === 'NotFound' || (error.$metadata && error.$metadata.httpStatusCode === 404)) return null;
+        throw error;
+      }
+    },
+
     async remove(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     }

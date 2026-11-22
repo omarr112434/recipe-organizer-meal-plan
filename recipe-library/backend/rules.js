@@ -351,6 +351,23 @@ function imageKeyFor(userId, recipeId, extension) {
   return `recipes/${userId}/${recipeId}.${extension}`;
 }
 
+// The real type of a file, from its first bytes ("magic number"), whatever the browser claimed:
+//   JPEG  FF D8 FF            PNG  89 50 4E 47 0D 0A 1A 0A            WebP  "RIFF" ???? "WEBP"
+// Returns 'jpg', 'png', 'webp' or null (not a photo we accept).
+const PHOTO_HEAD_BYTES = 12;
+function photoTypeOf(bytes) {
+  if (!bytes || bytes.length < PHOTO_HEAD_BYTES) return null;
+  const starts = (hex, at = 0) => bytes.subarray(at, at + hex.length / 2).toString('hex') === hex;
+  if (starts('ffd8ff')) return 'jpg';
+  if (starts('89504e470d0a1a0a')) return 'png';
+  if (starts('52494646') && starts('57454250', 8)) return 'webp'; // "RIFF" .... "WEBP"
+  return null;
+}
+
+function extensionOfKey(key) {
+  return key.slice(key.lastIndexOf('.') + 1);
+}
+
 function isImageKeyFor(key, userId, recipeId) {
   return Object.values(IMAGE_TYPES).some((extension) => key === imageKeyFor(userId, recipeId, extension));
 }
@@ -368,5 +385,8 @@ module.exports = {
   scaleIngredients,
   imageRequest,
   imageKeyFor,
-  isImageKeyFor
+  isImageKeyFor,
+  PHOTO_HEAD_BYTES,
+  photoTypeOf,
+  extensionOfKey
 };

@@ -23,6 +23,13 @@ const bob = tokenFor(bobId);
 
 let api;
 const removedImages = [];
+const uploaded = new Map(); // pretend S3: key -> the bytes the browser uploaded
+
+// first bytes of real photo formats, and a web page pretending to be a photo
+const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(64)]);
+const JPEG = Buffer.concat([Buffer.from('ffd8ffe000104a464946', 'hex'), Buffer.alloc(64)]);
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from('24000000', 'hex'), Buffer.from('WEBPVP8 '), Buffer.alloc(64)]);
+const HTML = Buffer.from('<html><script>alert(1)</script></html>');
 const ids = {};
 
 const soup = () => ({
@@ -72,7 +79,9 @@ before(async () => {
   });
   images.remove = async (key) => {
     removedImages.push(key);
+    uploaded.delete(key);
   };
+  images.head = async (key, n) => (uploaded.has(key) ? { bytes: uploaded.get(key).subarray(0, n), size: uploaded.get(key).length } : null);
   // high limits here; the rate limit itself is tested on its own small app (S14)
   const recipeLibrary = createRecipeLibrary({ repo, images, limits: { maxReads: 10000, maxWrites: 10000 } });
   const store = memoryStore.create();
@@ -228,6 +237,7 @@ test('R10 photo upload link for PNG -> 201, private presigned link for a server-
   assert.match(result.body.uploadUrl, /X-Amz-Signature=/);
   assert.match(result.body.uploadUrl, /X-Amz-Expires=300/);
 
+  uploaded.set(result.body.imageKey, PNG); // the browser uploads a real PNG with the link
   const saved = await req('PATCH', `/api/recipes/${ids.soup}`, { token: alice, body: { version: 2, imageKey: result.body.imageKey } });
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.match(saved.body.imageUrl, /X-Amz-Expires=600/);
@@ -556,4 +566,47 @@ test('R13 deleting still works when the meal plan store is down (recipe deleted,
   const downMealPlans = { removeRecipeEverywhere: async () => { throw new Error('DynamoDB unreachable'); } };
   assert.deepEqual(await service.deleteRecipe(aliceId, recipe.id, downMealPlans), { deleted: true, removedFromPlans: null });
   assert.equal(await repo.findRecipe(aliceId, recipe.id), null);
+});
+
+// ---------- the photo is checked by its real bytes, not by what the browser says ----------
+
+async function photoAttempt(contentType, bytes, declaredSize = 1000) {
+  const recipe = (await req('GET', `/api/recipes/${ids.chicken}`, { token: alice })).body;
+  const link = await req('POST', `/api/recipes/${ids.chicken}/image`, { token: alice, body: { contentType, size: declaredSize } });
+  assert.equal(link.status, 201, JSON.stringify(link.body));
+  if (bytes) uploaded.set(link.body.imageKey, bytes);
+  const saved = await req('PATCH', `/api/recipes/${ids.chicken}`, { token: alice, body: { version: recipe.version, imageKey: link.body.imageKey } });
+  return { key: link.body.imageKey, saved };
+}
+
+test('P01 a web page renamed .png is refused (415) and deleted from S3', async () => {
+  const { key, saved } = await photoAttempt('image/png', HTML);
+  expectError(saved, 415, 'UNSUPPORTED_MEDIA_TYPE');
+  assert.equal(uploaded.has(key), false, 'the fake file was deleted');
+  assert.equal((await req('GET', `/api/recipes/${ids.chicken}`, { token: alice })).body.imageKey, null);
+});
+
+test('P02 a real JPEG uploaded under a .png name is refused (415): the type must match', async () => {
+  const { key, saved } = await photoAttempt('image/png', JPEG);
+  expectError(saved, 415);
+  assert.equal(uploaded.has(key), false);
+});
+
+test('P03 saving a photo name before uploading anything -> 400', async () => {
+  const { saved } = await photoAttempt('image/png', null);
+  expectError(saved, 400);
+});
+
+test('P04 a file bigger than 2 MB that got into S3 anyway -> 413 and deleted', async () => {
+  const { key, saved } = await photoAttempt('image/png', Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]));
+  expectError(saved, 413);
+  assert.equal(uploaded.has(key), false);
+});
+
+test('P05 real WebP and JPEG photos are accepted', async () => {
+  for (const [type, bytes] of [['image/webp', WEBP], ['image/jpeg', JPEG]]) {
+    const { saved } = await photoAttempt(type, bytes);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.ok(saved.body.imageUrl);
+  }
 });

@@ -2,7 +2,7 @@
 // (from the login token) and the request body here; the store only saves what this file allows.
 const { randomUUID } = require('node:crypto');
 const rules = require('./rules');
-const { badRequest, notFound, conflict } = require('../../backend/services/errors');
+const { AppError, badRequest, notFound, conflict } = require('../../backend/services/errors');
 const { isId } = require('../../backend/services/validation');
 const logger = require('../../backend/logger');
 
@@ -118,6 +118,7 @@ function createRecipeService({ repo, images }) {
     if (version !== current.version) {
       throw conflict('VERSION_CONFLICT', 'Changed elsewhere, please reload.');
     }
+    if (changes.imageKey) await checkUploadedPhoto(userId, changes.imageKey);
     if (changes.tagIds) await checkTags(userId, changes.tagIds);
     if (changes.title !== undefined || changes.sourceUrl !== undefined) {
       await checkDuplicate(userId, { title: changes.title, sourceUrl: changes.sourceUrl }, current.id);
@@ -225,6 +226,26 @@ function createRecipeService({ repo, images }) {
       expiresInSeconds: 300,
       next: 'Upload the file with PUT to uploadUrl, then PATCH the recipe with { imageKey, version }.'
     };
+  }
+
+  // F6 rule: never trust the browser's label. Read the file's first bytes from S3: the real type must
+  // be the one in the file name the server gave out (.jpg/.png/.webp), and the size at most 2 MB.
+  // A fake (e.g. a web page renamed .png) is deleted from S3 and refused with 415.
+  async function checkUploadedPhoto(userId, key) {
+    const head = await images.head(key, rules.PHOTO_HEAD_BYTES);
+    if (!head) {
+      throw badRequest('Upload the photo first (with the upload link), then save its name.');
+    }
+    const realType = rules.photoTypeOf(head.bytes);
+    const reason = !realType ? 'not_a_photo'
+      : realType !== rules.extensionOfKey(key) ? 'type_mismatch'
+        : head.size > rules.IMAGE_MAX_BYTES ? 'too_large' : null;
+    if (!reason) return;
+
+    await removeImage(key, userId);
+    logger.warn('photo refused after upload', { event: 'image_rejected', user: userId, reason });
+    if (reason === 'too_large') throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The photo can be at most 2 MB.');
+    throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'This file is not a real JPEG, PNG or WebP photo, so it was deleted.');
   }
 
   async function removeImage(key, userId) {
