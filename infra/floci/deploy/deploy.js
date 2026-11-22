@@ -14,6 +14,7 @@ const path = require('path');
 const http = require('http');
 const { execFileSync } = require('child_process');
 const { zipDirectory } = require('./zip');
+const recipes = require('./recipes'); // Recipe Library (Ahmed Shakib): its own S3 bucket, secret, IAM, alarms
 
 const { STSClient, GetCallerIdentityCommand } = require('@aws-sdk/client-sts');
 const {
@@ -68,7 +69,7 @@ const SITE_ORIGIN = `http://${NAMES.webBucket}.s3-website-${REGION}.localhost:45
 // Only the routes of this service go to its Lambda. The other two services add their own.
 const ROUTES = [
   'GET /api/health',
-  'GET /api/recipes', // stand-in for the Recipe Library until it is merged
+  ...recipes.RECIPES.routes, // Recipe Library: /api/recipes and /api/tags
   'ANY /api/mealplans',
   'ANY /api/mealplans/{proxy+}',
   'ANY /api/shoppinglists/{proxy+}',
@@ -122,7 +123,7 @@ function readJwtSecret() {
 const BACKEND_FILES = [
   'app.js', 'lambda.js', 'config.js', 'logger.js', 'cloudwatch.js', 'secrets.js', 'package.json', 'package-lock.json'
 ];
-const BACKEND_FOLDERS = ['controllers', 'routes', 'services', 'storage', 'integrations', 'middleware', 'data', 'scripts'];
+const BACKEND_FOLDERS = ['controllers', 'routes', 'services', 'storage', 'integrations', 'middleware', 'data', 'scripts', 'recipes'];
 
 function buildLambdaPackage() {
   const build = fs.mkdtempSync(path.join(os.tmpdir(), 'meal-plan-lambda-'));
@@ -166,7 +167,7 @@ async function createLogGroup() {
   await logs.send(new PutRetentionPolicyCommand({ logGroupName: NAMES.logGroup, retentionInDays: 14 }));
 }
 
-function leastPrivilegePolicy(account, secretArn) {
+function leastPrivilegePolicy(account, secretArn, extraStatements = []) {
   const table = (name) => `arn:aws:dynamodb:${REGION}:${account}:table/${name}`;
   return {
     Version: '2012-10-17',
@@ -191,12 +192,13 @@ function leastPrivilegePolicy(account, secretArn) {
         Effect: 'Allow',
         Action: ['secretsmanager:GetSecretValue'],
         Resource: [secretArn]
-      }
+      },
+      ...extraStatements // Recipe Library: its photo folder and its database secret only
     ]
   };
 }
 
-async function createRole(account, secretArn) {
+async function createRole(account, secretArn, extraStatements) {
   const trust = {
     Version: '2012-10-17',
     Statement: [{ Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' }]
@@ -209,7 +211,7 @@ async function createRole(account, secretArn) {
   await iam.send(new PutRolePolicyCommand({
     RoleName: NAMES.role,
     PolicyName: NAMES.policy,
-    PolicyDocument: JSON.stringify(leastPrivilegePolicy(account, secretArn))
+    PolicyDocument: JSON.stringify(leastPrivilegePolicy(account, secretArn, extraStatements))
   }));
   const role = await iam.send(new GetRoleCommand({ RoleName: NAMES.role }));
   return role.Role.Arn;
@@ -238,6 +240,7 @@ async function deployFunction(roleArn, codeKey) {
       DATA_STORE: 'dynamodb',
       AUTO_CREATE_TABLES: 'false', // the role may not create tables; this script made them
       RECIPE_SOURCE: 'sample',
+      ...recipes.lambdaVariables(), // Recipe Library: RECIPE_SOURCE=library, secret name, photo bucket
       AWS_ENDPOINT_URL: ENDPOINT,
       FLOCI_ACCESS_KEY_ID: 'test', // dummy keys for the emulator; real AWS uses the role
       FLOCI_SECRET_ACCESS_KEY: 'test',
@@ -493,8 +496,13 @@ async function main() {
   await createLogGroup();
   done(NAMES.logGroup);
 
-  step('IAM: Lambda role with least privilege (own tables, own logs, own secret)');
-  const roleArn = await createRole(account, secretArn);
+  step('Recipe Library: Neon connection string into Secrets Manager, private photo bucket in S3');
+  const dbSecretArn = await recipes.storeDatabaseSecret(secrets, recipes.readDatabaseUrl(PROJECT));
+  await recipes.createImageBucket(s3, [SITE_ORIGIN, BROWSER_ENDPOINT, 'http://localhost:8080']);
+  done(`${dbSecretArn}, s3://${recipes.RECIPES.bucket} (private, encrypted)`);
+
+  step('IAM: Lambda role with least privilege (own tables, own logs, own secrets, own photo folder)');
+  const roleArn = await createRole(account, secretArn, recipes.policyStatements(account, REGION, dbSecretArn));
   done(roleArn);
 
   step('S3: uploading the Lambda package');
@@ -527,6 +535,9 @@ async function main() {
   step('CloudWatch: metric filters and alarms, alarms send to an SNS topic');
   const monitoring = await setUpMonitoring();
   done(`${monitoring.filters} metric filters, ${monitoring.alarms} alarms -> ${monitoring.topicArn}`);
+  const recipeMonitoring = await recipes.setUpMonitoring(logs, cloudwatch,
+    { logGroup: NAMES.logGroup, namespace: NAMES.namespace, topicArn: monitoring.topicArn });
+  done(`Recipe Library: ${recipeMonitoring.filters} metric filters, ${recipeMonitoring.alarms} alarms`);
 
   step('Login tokens for testing (until the login page is merged)');
   makeTokens(pkg.build, secret);

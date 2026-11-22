@@ -5,9 +5,11 @@ const { createStore } = require('./storage');
 const { createRecipeSource } = require('./integrations/recipeSource');
 const { createCloudWatchSink } = require('./cloudwatch');
 const { loadSecrets } = require('./secrets');
+const { loadRecipeSecrets } = require('./recipes/secrets');
 
 async function main() {
   await loadSecrets(config);
+  await loadRecipeSecrets(); // only when RECIPES_DATABASE_URL_SECRET_ID is set
   const problems = config.check();
   if (problems.length > 0) {
     problems.forEach((problem) => logger.error('config problem', { problem }));
