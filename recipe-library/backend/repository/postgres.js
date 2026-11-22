@@ -67,7 +67,11 @@ function translate(error) {
   if (code === '23503') return badRequest('One of the tags does not exist.');
   if (code === '23514' && LIMIT_MESSAGES[error.constraint]) return badRequest(LIMIT_MESSAGES[error.constraint]);
 
-  logger.warn('recipes db refused a query', { event: 'db_refused', code: code || error.name, constraint: error.constraint });
+  // client-side errors (no SQLSTATE) carry no data, only things like "Query read timeout": log them
+  logger.warn('recipes db refused a query', {
+    event: 'db_refused', code: code || error.name, constraint: error.constraint,
+    reason: code ? undefined : String(error.message).slice(0, 80)
+  });
   if (code === '42501') {
     // Row-Level Security or a missing grant stopped a query: a backend bug, never shown to the client
     logger.error('recipes db permission refused', { event: 'rls_violation', code });
@@ -95,29 +99,58 @@ function create({ databaseUrl, pool: givenPool } = {}) {
     connectionTimeoutMillis: 10000, // Neon may need a few seconds to wake up; after that: 503, not a hang
     statement_timeout: 5000, //       also set on the role; a slow query is stopped
     query_timeout: 8000,
-    application_name: 'recipe-library'
+    application_name: 'recipe-library',
+    keepAlive: true //                 notices a dead network connection instead of waiting on it
   });
   pool.on('error', (error) => logger.error('recipes db pool error', { event: 'db_error', code: error.code }));
 
   // Runs `work` in one transaction as this user (RLS). Rolled back on any error.
-  async function asUser(userId, work) {
+  // A dropped or stuck connection (network blip, Neon waking up): no SQLSTATE from the server.
+  const isConnectionProblem = (error) => (!error.code || /^(08|57P0)/.test(error.code)
+    || ['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE', '25P03'].includes(error.code))
+    && !(error instanceof AppError) && error.code !== 'ALREADY_EXISTS' && error.code !== 'VERSION_CONFLICT';
+
+  async function runOnce(userId, work, state) {
     let client;
     try {
       client = await pool.connect();
     } catch (error) {
-      throw translate(error);
+      throw error;
     }
+    let broken = null;
     try {
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
       const result = await work(client);
+      state.committing = true; // from here on the server may have saved it: never retry
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw translate(error);
+      await client.query('ROLLBACK').catch(() => { broken = error; });
+      if (isConnectionProblem(error)) broken = error;
+      throw error;
     } finally {
-      client.release();
+      // a connection that failed mid-transaction is thrown away, never handed to the next request
+      client.release(broken || undefined);
+    }
+  }
+
+  // Runs `work` in one transaction as this user (RLS). Rolled back on any error. If the connection
+  // drops BEFORE the commit (nothing was saved), it is tried once more on a fresh connection.
+  async function asUser(userId, work) {
+    const state = { committing: false };
+    try {
+      return await runOnce(userId, work, state);
+    } catch (error) {
+      if (!state.committing && isConnectionProblem(error)) {
+        logger.warn('recipes db connection dropped, retrying once', { event: 'db_retry', reason: String(error.message).slice(0, 80) });
+        try {
+          return await runOnce(userId, work, { committing: false });
+        } catch (second) {
+          throw translate(second);
+        }
+      }
+      throw translate(error);
     }
   }
 
