@@ -41,10 +41,24 @@ async function makeRepo() {
   const url = process.env.TEST_RECIPES_DATABASE_URL;
   if (!url) return require('../backend/repository/memory').create();
   const repo = require('../backend/repository/postgres').create({ databaseUrl: url });
+  // Row-Level Security: a delete only sees the rows of the user set for the transaction, so the
+  // clean-up acts as each test user in turn (without that it would silently delete nothing).
   repo.cleanUp = async () => {
-    await repo.pool.query('DELETE FROM recipes WHERE user_id = ANY($1)', [[aliceId, bobId]]);
-    await repo.pool.query('DELETE FROM tags WHERE user_id = ANY($1)', [[aliceId, bobId]]);
-    await repo.close();
+    const client = await repo.pool.connect();
+    try {
+      for (const userId of [aliceId, bobId]) {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
+        await client.query('DELETE FROM recipes WHERE user_id = $1', [userId]);
+        await client.query('DELETE FROM tags WHERE user_id = $1', [userId]);
+        const left = await client.query('SELECT (SELECT count(*) FROM recipes) + (SELECT count(*) FROM tags) AS n');
+        await client.query('COMMIT');
+        assert.equal(Number(left.rows[0].n), 0, `test rows left for ${userId}`);
+      }
+    } finally {
+      client.release();
+      await repo.close();
+    }
   };
   return repo;
 }

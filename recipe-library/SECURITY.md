@@ -24,8 +24,12 @@ database or AWS (even if the backend has a bug). Test names refer to `tests/reci
 
 | Role | Used by | Can do |
 |---|---|---|
-| `neondb_owner` | `npm run db:recipes` only | create tables, functions, policies |
-| `recipes_app` | the API | SELECT/INSERT/DELETE rows, UPDATE only of editable columns; RLS always applies; no BYPASSRLS, no CREATE, no TEMP |
+| `neondb_owner` | `npm run db:recipes` only | create tables, functions, policies. On Neon the owner **bypasses RLS** (member of `neon_superuser`), so its password is kept apart: only in `recipe-library/.env`, which only `db/migrate.js` reads. It is NOT in `backend/.env`, because docker compose hands that file to the API and to the auth deploy container |
+| `recipes_app` | the API | SELECT/INSERT/DELETE rows, UPDATE only of editable columns; RLS always applies; no BYPASSRLS, no CREATE, no TEMP; the two helper functions are callable only by this role |
+
+Last checked on Neon itself (catalog queries): RLS on and forced on all 4 tables with the `own_rows`
+policy; `recipes_app` has only the rights above; nothing granted to `PUBLIC` on tables, functions,
+the schema or the database; no test data left.
 
 Checked on a real PostgreSQL 18 by logging in as `recipes_app` and trying each attack: reading with
 no user set (0 rows), reading as another user (0 rows), inserting as another user, moving a recipe

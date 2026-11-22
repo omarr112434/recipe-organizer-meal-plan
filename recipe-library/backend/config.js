@@ -10,8 +10,8 @@ module.exports = {
   databaseUrl: env.RECIPES_DATABASE_URL || '',
   // On the Lambda: the NAME of the Secrets Manager secret that holds the connection string (secrets.js)
   databaseUrlSecretId: env.RECIPES_DATABASE_URL_SECRET_ID || '',
-  // Only for `npm run db:recipes` (creating the tables): the owner's connection string.
-  adminDatabaseUrl: env.RECIPES_ADMIN_DATABASE_URL || '',
+  // The owner's connection string is deliberately NOT here: only db/migrate.js reads it, from
+  // recipe-library/.env, so the running API never has it.
 
   // Private S3 bucket for recipe photos (Floci locally).
   imagesBucket: env.RECIPE_IMAGES_BUCKET || 'team07-recipe-images',

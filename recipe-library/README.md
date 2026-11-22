@@ -58,8 +58,23 @@ The auth service signs access tokens exactly as this API checks them (HS256, `su
 
 ## Neon (already set up)
 
-`backend/.env` (never committed) has `RECIPE_SOURCE=library`, `RECIPES_DATABASE_URL` (user
-`recipes_app`, `sslmode=verify-full`) and `RECIPES_ADMIN_DATABASE_URL` (owner, only for migrations).
+`backend/.env` (never committed) has `RECIPE_SOURCE=library` and `RECIPES_DATABASE_URL` (user
+`recipes_app`, `sslmode=verify-full`). The owner's `RECIPES_ADMIN_DATABASE_URL` is only in
+`recipe-library/.env` (never committed, see `.env.example` here): the running API never gets it.
+
+## For Bassem's import service
+
+When an import is confirmed, save it with the user's own login token:
+
+```
+POST /api/recipes          Authorization: Bearer <the user's access token>
+{ "title": "Koshari", "servings": 4, "steps": ["..."], "notes": "",
+  "sourceUrl": "https://example.com/koshari",
+  "ingredients": [{ "ingredientId": "ing-onion", "name": "Onion", "quantity": 2, "unit": "" }] }
+```
+
+Only these fields are accepted (anything else is 400). `sourceUrl` must be https; the same website
+twice gives 409. Same rules as a recipe typed in by hand.
 After changing `db/001_recipes.sql`: `cd backend && npm run db:recipes` (safe to run again).
 
 ## Floci

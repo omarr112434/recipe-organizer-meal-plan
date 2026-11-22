@@ -221,5 +221,8 @@ CREATE POLICY own_rows ON recipe_tags        USING (user_id = app_user_id()) WIT
 -- functions are not for calling directly
 REVOKE ALL ON FUNCTION enforce_recipe_limits() FROM PUBLIC;
 REVOKE ALL ON FUNCTION forbid_owner_change() FROM PUBLIC;
+-- the two helpers are only for recipes_app (granted in neon-setup.sql), not for every role
+REVOKE ALL ON FUNCTION app_user_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION recipe_steps_valid(jsonb) FROM PUBLIC;
 
 COMMIT;
