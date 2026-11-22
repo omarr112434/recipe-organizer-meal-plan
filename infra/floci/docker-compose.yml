@@ -32,7 +32,10 @@ services:
 
   api:
     profiles: ["app"]
-    build: ../../backend
+    # built from the project folder: the image needs backend/ AND recipe-library/ (next to it)
+    build:
+      context: ../..
+      dockerfile: backend/Dockerfile
     ports:
       - "127.0.0.1:3000:3000"
     # JWT_SECRET and the other settings come from backend/.env (never committed)

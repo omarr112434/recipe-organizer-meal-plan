@@ -1,6 +1,6 @@
 // The two functions Omar's planner calls (integrations/libraryRecipes.js, docs/integration-notes.md).
-// The Recipe Library itself lives in backend/recipe-library/.
-const { currentLibrary } = require('../recipe-library/backend');
+// The Recipe Library itself lives in recipe-library/ (next to backend/).
+const { currentLibrary } = require('../../recipe-library/backend');
 
 // All of this user's recipes -> [{ id, title, tags }]
 async function getRecipesForUser(userId) {

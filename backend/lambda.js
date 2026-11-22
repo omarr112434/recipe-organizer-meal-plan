@@ -9,7 +9,7 @@ const { createStore } = require('./storage');
 const { createRecipeSource } = require('./integrations/recipeSource');
 const { createCloudWatchSink } = require('./cloudwatch');
 const { loadSecrets } = require('./secrets');
-const { loadRecipeSecrets } = require('./recipe-library/backend/secrets');
+const { loadRecipeSecrets } = require('../recipe-library/backend/secrets');
 
 let ready = null;
 let sink = null;

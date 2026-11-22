@@ -123,18 +123,26 @@ function readJwtSecret() {
 const BACKEND_FILES = [
   'app.js', 'lambda.js', 'config.js', 'logger.js', 'cloudwatch.js', 'secrets.js', 'package.json', 'package-lock.json'
 ];
-const BACKEND_FOLDERS = ['controllers', 'routes', 'services', 'storage', 'integrations', 'middleware', 'data', 'scripts', 'recipe-library'];
+const BACKEND_FOLDERS = ['controllers', 'routes', 'services', 'storage', 'integrations', 'middleware', 'data', 'scripts'];
+// Recipe Library (Ahmed Shakib): lives next to backend/, so the zip has backend/ and recipe-library/
+// side by side (the handler is backend/lambda.handler). Its tests stay out of the Lambda.
+const RECIPE_LIBRARY_FOLDERS = ['backend', 'frontend'];
 
 function buildLambdaPackage() {
-  const build = fs.mkdtempSync(path.join(os.tmpdir(), 'meal-plan-lambda-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'meal-plan-lambda-'));
+  const build = path.join(root, 'backend');
+  fs.mkdirSync(build);
   for (const file of BACKEND_FILES) fs.copyFileSync(path.join(PROJECT, 'backend', file), path.join(build, file));
   for (const folder of BACKEND_FOLDERS) {
     fs.cpSync(path.join(PROJECT, 'backend', folder), path.join(build, folder), { recursive: true });
   }
+  for (const folder of RECIPE_LIBRARY_FOLDERS) {
+    fs.cpSync(path.join(PROJECT, 'recipe-library', folder), path.join(root, 'recipe-library', folder), { recursive: true });
+  }
   // production packages only: no test tools in the Lambda
   execFileSync('npm', ['ci', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: build, stdio: 'inherit' });
   const zipFile = path.join(os.tmpdir(), 'meal-plan-lambda.zip');
-  const count = zipDirectory(build, zipFile);
+  const count = zipDirectory(root, zipFile);
   return { build, zipFile, count, size: fs.statSync(zipFile).size };
 }
 
@@ -257,7 +265,7 @@ async function deployFunction(roleArn, codeKey) {
   const settings = {
     FunctionName: NAMES.fn,
     Runtime: 'nodejs22.x',
-    Handler: 'lambda.handler',
+    Handler: 'backend/lambda.handler', // backend/ and recipe-library/ are side by side in the zip
     Role: roleArn,
     Timeout: 30,
     MemorySize: 512,

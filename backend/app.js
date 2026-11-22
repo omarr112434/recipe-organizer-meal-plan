@@ -17,7 +17,7 @@ const shoppingListRoutes = require('./routes/shoppingLists');
 const pantryRoutes = require('./routes/pantry');
 const adminRoutes = require('./routes/admin');
 const sampleRecipeRoutes = require('./routes/sampleRecipes');
-const { createDefaultLibrary } = require('./recipe-library/backend');
+const { createDefaultLibrary } = require('../recipe-library/backend');
 
 function createApp({ store, recipes, recipeLibrary }) {
   const app = express();
@@ -70,7 +70,7 @@ function createApp({ store, recipes, recipeLibrary }) {
   app.use('/api/shoppinglists', shoppingListRoutes(shoppingListController(shoppingLists)));
   app.use('/api/pantry', pantryRoutes(pantryController(pantry)));
   app.use('/api/admin', adminRoutes(adminController(admin)));
-  // Recipe Library (backend/recipe-library/): mounted with RECIPE_SOURCE=library, or when the tests pass one in
+  // Recipe Library (recipe-library/, next to backend/): mounted with RECIPE_SOURCE=library, or when the tests pass one in
   const library = recipeLibrary || (recipes.kind === 'library' ? createDefaultLibrary() : null);
   if (library) {
     app.use('/api/recipes', library.recipeRouter);

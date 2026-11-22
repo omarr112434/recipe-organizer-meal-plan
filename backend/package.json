@@ -7,12 +7,12 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test --test-concurrency=1 \"tests/*.test.js\" \"recipe-library/tests/*.test.js\"",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\" \"../recipe-library/tests/*.test.js\"",
     "test:floci": "node scripts/test-plan.js floci",
     "test:memory": "node scripts/test-plan.js memory",
     "dev-token": "node scripts/dev-token.js",
-    "db:recipes": "node recipe-library/db/migrate.js",
-    "jwt:share": "node recipe-library/scripts/share-jwt-secret.js"
+    "db:recipes": "node ../recipe-library/db/migrate.js",
+    "jwt:share": "node ../recipe-library/scripts/share-jwt-secret.js"
   },
   "engines": {
     "node": ">=20"
