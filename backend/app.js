@@ -17,8 +17,9 @@ const shoppingListRoutes = require('./routes/shoppingLists');
 const pantryRoutes = require('./routes/pantry');
 const adminRoutes = require('./routes/admin');
 const sampleRecipeRoutes = require('./routes/sampleRecipes');
+const { createDefaultLibrary } = require('./recipes');
 
-function createApp({ store, recipes }) {
+function createApp({ store, recipes, recipeLibrary }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -29,7 +30,8 @@ function createApp({ store, recipes }) {
   app.use(cors({
     origin: config.corsOrigins,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    exposedHeaders: ['X-Total-Count', 'X-Page', 'X-Page-Size'] // Recipe Library paging
   }));
 
   // 3. small JSON bodies only (a plan entry or an item edit is a few hundred bytes)
@@ -46,7 +48,7 @@ function createApp({ store, recipes }) {
   app.get('/', (req, res) => {
     res.status(200).json({
       name: 'Recipe Organizer API: Meal Plan and Shopping List service',
-      endpoints: ['/api/health', '/api/mealplans', '/api/shoppinglists', '/api/pantry', '/api/admin']
+      endpoints: ['/api/health', '/api/mealplans', '/api/shoppinglists', '/api/pantry', '/api/admin', '/api/recipes', '/api/tags']
     });
   });
 
@@ -68,7 +70,12 @@ function createApp({ store, recipes }) {
   app.use('/api/shoppinglists', shoppingListRoutes(shoppingListController(shoppingLists)));
   app.use('/api/pantry', pantryRoutes(pantryController(pantry)));
   app.use('/api/admin', adminRoutes(adminController(admin)));
-  if (recipes.kind === 'sample') {
+  // Recipe Library (backend/recipes/): mounted with RECIPE_SOURCE=library, or when the tests pass one in
+  const library = recipeLibrary || (recipes.kind === 'library' ? createDefaultLibrary() : null);
+  if (library) {
+    app.use('/api/recipes', library.recipeRouter);
+    app.use('/api/tags', library.tagRouter);
+  } else if (recipes.kind === 'sample') {
     app.use('/api/recipes', sampleRecipeRoutes(recipes));
   }
 
