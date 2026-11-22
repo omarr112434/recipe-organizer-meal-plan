@@ -510,7 +510,9 @@ async function main() {
   done(`${dbSecretArn}, s3://${recipes.RECIPES.bucket} (private, encrypted)`);
 
   step('IAM: Lambda role with least privilege (own tables, own logs, own secrets, own photo folder)');
-  const roleArn = await createRole(account, secretArn, recipes.policyStatements(account, REGION, dbSecretArn));
+  const notesKeyArn = await recipes.createNotesKey(AWS); // Recipe Library: KMS key for private notes
+  done(`KMS key for recipe notes: ${notesKeyArn}`);
+  const roleArn = await createRole(account, secretArn, recipes.policyStatements(account, REGION, dbSecretArn, notesKeyArn));
   done(roleArn);
 
   step('S3: uploading the Lambda package');
@@ -574,7 +576,7 @@ async function main() {
   console.log(`  Website (S3):        ${site}`);
   console.log(`  Same, path style:    ${BROWSER_ENDPOINT}/${NAMES.webBucket}/index.html`);
   console.log(`  API (API Gateway):   ${apiBase}/api/health`);
-  console.log('  AWS services used:   S3, API Gateway, Lambda, DynamoDB, IAM, Secrets Manager, CloudWatch, SNS');
+  console.log('  AWS services used:   S3, API Gateway, Lambda, DynamoDB, IAM, Secrets Manager, KMS, CloudWatch, SNS');
 }
 
 main().catch((error) => {

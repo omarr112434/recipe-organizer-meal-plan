@@ -12,7 +12,8 @@
     "test:memory": "node scripts/test-plan.js memory",
     "dev-token": "node scripts/dev-token.js",
     "db:recipes": "node ../recipe-library/db/migrate.js",
-    "jwt:share": "node ../recipe-library/scripts/share-jwt-secret.js"
+    "jwt:share": "node ../recipe-library/scripts/share-jwt-secret.js",
+    "db:encrypt-notes": "node ../recipe-library/db/encrypt-existing-notes.js"
   },
   "engines": {
     "node": ">=20"
@@ -20,6 +21,7 @@
   "dependencies": {
     "@aws-sdk/client-cloudwatch-logs": "^3.1170.0",
     "@aws-sdk/client-dynamodb": "^3.1170.0",
+    "@aws-sdk/client-kms": "^3.1175.0",
     "@aws-sdk/client-s3": "^3.1175.0",
     "@aws-sdk/client-secrets-manager": "^3.1175.0",
     "@aws-sdk/lib-dynamodb": "^3.1170.0",
