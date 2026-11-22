@@ -1,5 +1,6 @@
 // Login + MFA + trusted device tests (real Neon + Floci SES). Users are deleted afterwards.
 const test = require('node:test');
+if (require('./needs-env').skipWithoutEnv(test)) return; // no import-service/.env: skip, don't hang
 const assert = require('node:assert');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');

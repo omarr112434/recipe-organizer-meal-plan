@@ -2,6 +2,7 @@
 // They use the REAL auth database on Neon (as auth_app) and SES on Floci, then delete
 // every user they created. Needs: import-service/.env filled in and Floci running.
 const test = require('node:test');
+if (require('./needs-env').skipWithoutEnv(test)) return; // no import-service/.env: skip, don't hang
 const assert = require('node:assert');
 const crypto = require('crypto');
 

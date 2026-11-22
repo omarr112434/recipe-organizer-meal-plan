@@ -21,6 +21,7 @@ test('M2 a made-up domain and a "no email here" domain (example.com) are refused
 });
 
 test('M3 sign-up with a fake domain -> 400 EMAIL_DOMAIN_INVALID, nothing saved', async (t) => {
+  if (!require('./needs-env').ready) return t.skip('needs import-service/.env (database)');
   if (await domainAcceptsEmail('gmail.com') === null) return t.skip('no internet / DNS');
   const server = createApp().listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
