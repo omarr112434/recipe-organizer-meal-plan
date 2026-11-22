@@ -57,8 +57,10 @@ function render(recipe) {
 
   // only https links are ever saved (the API and the database both check)
   const source = document.querySelector('#source');
-  source.hidden = !recipe.sourceUrl;
-  if (recipe.sourceUrl) {
+  // only https links (the API and the database check this too; never a javascript: link)
+  const safeSource = typeof recipe.sourceUrl === 'string' && recipe.sourceUrl.startsWith('https://');
+  source.hidden = !safeSource;
+  if (safeSource) {
     const link = document.querySelector('#source-link');
     link.href = recipe.sourceUrl;
     link.textContent = new URL(recipe.sourceUrl).hostname;
