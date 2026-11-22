@@ -6,13 +6,13 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
-const { tokenFor, call, secret } = require('./helpers');
+const { tokenFor, call, secret } = require('../../tests/helpers');
 const jwt = require('jsonwebtoken');
-const { createApp } = require('../app');
-const memoryStore = require('../storage/memoryStore');
-const libraryRecipes = require('../integrations/libraryRecipes');
-const { createRecipeLibrary } = require('../recipes');
-const imageService = require('../recipes/imageService');
+const { createApp } = require('../../app');
+const memoryStore = require('../../storage/memoryStore');
+const libraryRecipes = require('../../integrations/libraryRecipes');
+const { createRecipeLibrary } = require('../backend');
+const imageService = require('../backend/imageService');
 
 const run = randomUUID().slice(0, 8);
 const aliceId = `test-alice-${run}`;
@@ -38,8 +38,8 @@ const soup = () => ({
 
 async function makeRepo() {
   const url = process.env.TEST_RECIPES_DATABASE_URL;
-  if (!url) return require('../recipes/repository/memory').create();
-  const repo = require('../recipes/repository/postgres').create({ databaseUrl: url });
+  if (!url) return require('../backend/repository/memory').create();
+  const repo = require('../backend/repository/postgres').create({ databaseUrl: url });
   repo.cleanUp = async () => {
     await repo.pool.query('DELETE FROM recipes WHERE user_id = ANY($1)', [[aliceId, bobId]]);
     await repo.pool.query('DELETE FROM tags WHERE user_id = ANY($1)', [[aliceId, bobId]]);
@@ -484,7 +484,7 @@ test('S13 three creates with the same title at the same moment: one 201, two 409
 test('S14 a flood of requests from one user -> 429 with Retry-After; other users are not affected', async () => {
   const fakeImages = { viewUrl: async () => null, uploadUrl: async () => '', remove: async () => {} };
   const library = createRecipeLibrary({
-    repo: require('../recipes/repository/memory').create(),
+    repo: require('../backend/repository/memory').create(),
     images: fakeImages,
     limits: { maxReads: 5, maxWrites: 2 }
   });
@@ -510,7 +510,7 @@ test('S14 a flood of requests from one user -> 429 with Retry-After; other users
 });
 
 test('S15 database errors are turned into safe answers (nothing from Postgres is sent back)', () => {
-  const { translate } = require('../recipes/repository/postgres');
+  const { translate } = require('../backend/repository/postgres');
   const cases = [
     [{ code: '23505', constraint: 'recipes_unique_title' }, 'ALREADY_EXISTS'],
     [{ code: '23503' }, 400],

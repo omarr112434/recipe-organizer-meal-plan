@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Same rules as the site, plus photos from S3 (presigned links on Floci) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http://localhost:4566; connect-src 'self' http://localhost:3000 http://localhost:4566 http://*.localhost.floci.io:4566; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <title>My recipes | Recipe Organizer</title>
+    <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="css/recipes.css">
+    <script src="/auth/js/auth-refresh.js"></script>
+</head>
+<body>
+<header class="app-header">
+    <div class="header-row">
+        <div class="brand">
+            <img class="brand-logo" src="../img/logo.svg" alt="">
+            <div>
+                <h1>Recipe Organizer</h1>
+                <p>Your recipe library: save, search and scale your recipes.</p>
+            </div>
+        </div>
+        <nav class="app-nav" aria-label="Main">
+            <a href="recipes.html" aria-current="page">Recipes</a>
+            <a href="../planner.html">Meal planner</a>
+            <a href="../shopping-list.html">Shopping list</a>
+            <a href="../pantry.html">Pantry</a>
+        </nav>
+    </div>
+</header>
+
+<section id="login-panel" class="panel login-panel" hidden>
+    <h2>You are not logged in</h2>
+    <p id="login-help"></p>
+    <form id="dev-token-form" hidden>
+        <label for="dev-token">Test token</label>
+        <textarea id="dev-token" rows="4" spellcheck="false"></textarea>
+        <button type="submit" class="button-primary">Use this token</button>
+    </form>
+</section>
+
+<main class="library-layout" data-needs-login hidden>
+    <section class="panel">
+        <div class="list-head">
+            <h2>My recipes</h2>
+            <a class="button-link" href="recipe-form.html">+ New recipe</a>
+        </div>
+
+        <form id="search-form" class="search-form" role="search">
+            <label>Title <input id="search-q" type="search" maxlength="50" placeholder="e.g. soup" autocomplete="off"></label>
+            <label>Ingredient <input id="search-ingredient" type="search" maxlength="50" placeholder="e.g. chicken" autocomplete="off"></label>
+            <label>Tag <select id="search-tag"><option value="">All tags</option></select></label>
+            <button type="submit" class="button-primary">Search</button>
+        </form>
+
+        <p id="empty" class="empty-state" hidden>No recipes match. Add one with "New recipe".</p>
+        <ul id="recipe-cards" class="recipe-cards"></ul>
+
+        <div class="pager">
+            <button id="prev-page" type="button" class="button-quiet" disabled>&larr; Previous</button>
+            <span id="page-info" class="muted"></span>
+            <button id="next-page" type="button" class="button-quiet" disabled>Next &rarr;</button>
+        </div>
+        <p id="message" class="message" aria-live="polite"></p>
+    </section>
+
+    <aside class="panel tags-panel">
+        <h2>Tags</h2>
+        <p class="hint">Up to 30. Deleting a tag removes it from your recipes.</p>
+        <form id="tag-form" class="tag-form">
+            <label for="tag-name">New tag</label>
+            <input id="tag-name" maxlength="30" pattern="[\p{L}\p{N} ]+" placeholder="e.g. Quick dinner" required>
+            <button type="submit" class="button-primary">Add</button>
+        </form>
+        <ul id="tag-list" class="tag-list"></ul>
+        <p id="tag-message" class="message" aria-live="polite"></p>
+    </aside>
+</main>
+
+<script src="../js/config.js" defer></script>
+<script src="../js/session.js" defer></script>
+<script src="../js/api.js" defer></script>
+<script src="js/recipes.js" defer></script>
+</body>
+</html>

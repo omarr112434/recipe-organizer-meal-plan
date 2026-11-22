@@ -1,0 +1,74 @@
+# Recipe Library - Ahmed Shakib
+
+Recipes and tags for the Recipe Organizer: save recipes with structured ingredients, search them,
+scale them to more or fewer people, add photos, and feed them to the meal planner and shopping list.
+Data in **Neon Postgres** (project `team07-recipe-library`, database `recipes`, user `recipes_app`),
+photos in a **private S3 bucket** (Floci locally). Security design and threat list: [SECURITY.md](SECURITY.md).
+
+It runs inside the same API as the Meal Plan service (team decision), mounted at `/api/recipes` and
+`/api/tags`. Login comes from Ahmed Bassem's auth service: same token format, same `JWT_SECRET`.
+
+## Folders
+
+| Folder | What |
+|---|---|
+| backend | the API: `routes.js` → `controllers.js` → `recipeService.js` / `tagService.js` (rules in `rules.js`) → `repository/` (all SQL) |
+| backend/repository | `postgres.js` (Neon: parameters only, Row-Level Security per transaction), `memory.js` (tests) |
+| backend | also `guards.js` (user id check, rate limit), `imageService.js` (S3 links), `secrets.js` (Lambda) |
+| frontend | pages `recipes.html`, `recipe-form.html`, `recipe.html` + `js/`, `css/` (served at `/recipes/`) |
+| db | `neon-setup.sql` (database user + rights), `001_recipes.sql` (tables, RLS, checks, triggers), `migrate.js` |
+| tests | automated tests (`npm test` in backend) |
+| scripts | `share-jwt-secret.js` (`npm run jwt:share`) |
+
+Outside this folder (small "Integration" commits): `backend/app.js` mounts it,
+`backend/services/recipeService.js` gives the planner its two functions, `frontend/nginx.conf` forwards
+`/recipes/`, the menu links, and `infra/floci/deploy/recipes.js` (+ hooks in `deploy.js`) deploys it.
+
+## Endpoints
+
+| Method | Path | Answer |
+|---|---|---|
+| POST | /api/recipes | 201 / 400 / 401 / 409 duplicate / 415 |
+| GET | /api/recipes?q=&tag=&ingredient=&page= | 200 list (20 per page, `X-Total-Count`) / 400 / 401 |
+| GET | /api/recipes/{id}?servings=6 | 200 (scaled; the saved recipe does not change) / 400 / 401 / 404 |
+| PATCH | /api/recipes/{id} (with `version`) | 200 / 400 / 401 / 404 / 409 changed elsewhere |
+| DELETE | /api/recipes/{id} | 200 `{ deleted, removedFromPlans }` / 401 / 404 |
+| POST | /api/recipes/{id}/image `{ contentType, size }` | 201 upload link / 400 / 401 / 404 / 413 / 415 |
+| GET / POST | /api/tags | 200 / 201 / 400 / 401 / 409 |
+| PATCH / DELETE | /api/tags/{id} | 200 / 204 / 400 / 401 / 404 / 409 |
+
+Every route can also answer 429 (too many requests) and 503 (database busy or unreachable).
+
+## Pages (through the website on localhost:8080)
+
+`/recipes/recipes.html` (list, search, tag filter, tags), `/recipes/recipe-form.html` (create / edit,
+`?id=` to edit), `/recipes/recipe.html?id=` (one recipe, servings, delete). "Recipes" is in every menu.
+
+## Login (compatible with the auth service)
+
+The auth service signs access tokens exactly as this API checks them (HS256, `sub` = user id,
+`role`, `exp`), with the same `JWT_SECRET`:
+
+- **START.bat / docker compose:** automatic. The auth service gets `import-service/.env` and then
+  `backend/.env`; the last one wins, so both use the secret in `backend/.env`.
+- **Running the auth service by hand** (`npm run dev` in import-service): run `npm run jwt:share`
+  in `backend` once, which copies the secret into `import-service/.env` (never printed).
+- Proven by `tests/auth-compat.test.js`, which signs with Bassem's own `signAccessToken()`.
+
+## Neon (already set up)
+
+`backend/.env` (never committed) has `RECIPE_SOURCE=library`, `RECIPES_DATABASE_URL` (user
+`recipes_app`, `sslmode=verify-full`) and `RECIPES_ADMIN_DATABASE_URL` (owner, only for migrations).
+After changing `db/001_recipes.sql`: `cd backend && npm run db:recipes` (safe to run again).
+
+## Floci
+
+`DEPLOY-FLOCI.bat` deploys this part with the API: the Neon URL goes into **Secrets Manager**, the
+private photo bucket is made in **S3**, the Lambda role gets least-privilege **IAM** rights for both,
+6 **CloudWatch** alarms watch the security events, the routes are added to **API Gateway**, and the
+pages are uploaded to the website bucket under `recipes/`.
+
+## Tests
+
+- `cd backend && npm test`: rules, API (normal, wrong input, security, attacks) and login compatibility.
+- `TEST_RECIPES_DATABASE_URL=postgresql://recipes_app:... npm test`: the same API tests on the real tables.

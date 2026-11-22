@@ -8,9 +8,9 @@
 //   - database errors never reach the client: they become 400/409/503 with a fixed message,
 //     and only the error code (never the SQL, the values or the connection string) is logged
 const { Pool } = require('pg');
-const { AlreadyExistsError, VersionConflictError } = require('../../storage/errors');
-const { AppError, badRequest } = require('../../services/errors');
-const logger = require('../../logger');
+const { AlreadyExistsError, VersionConflictError } = require('../../../storage/errors');
+const { AppError, badRequest } = require('../../../services/errors');
+const logger = require('../../../logger');
 
 const RECIPE_COLUMNS = `
   r.id, r.user_id, r.title, r.title_lower, r.steps, r.notes, r.servings, r.image_key, r.source_url,

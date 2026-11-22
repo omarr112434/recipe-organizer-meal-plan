@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http://localhost:4566; connect-src 'self' http://localhost:3000 http://localhost:4566 http://*.localhost.floci.io:4566; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <title>Recipe | Recipe Organizer</title>
+    <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="css/recipes.css">
+    <script src="/auth/js/auth-refresh.js"></script>
+</head>
+<body>
+<header class="app-header">
+    <div class="header-row">
+        <div class="brand">
+            <img class="brand-logo" src="../img/logo.svg" alt="">
+            <div>
+                <h1>Recipe Organizer</h1>
+                <p>Every ingredient has an amount, a unit and a name, so it reaches the shopping list.</p>
+            </div>
+        </div>
+        <nav class="app-nav" aria-label="Main">
+            <a href="recipes.html" aria-current="page">Recipes</a>
+            <a href="../planner.html">Meal planner</a>
+            <a href="../shopping-list.html">Shopping list</a>
+            <a href="../pantry.html">Pantry</a>
+        </nav>
+    </div>
+</header>
+
+<section id="login-panel" class="panel login-panel" hidden>
+    <h2>You are not logged in</h2>
+    <p id="login-help"></p>
+    <form id="dev-token-form" hidden>
+        <label for="dev-token">Test token</label>
+        <textarea id="dev-token" rows="4" spellcheck="false"></textarea>
+        <button type="submit" class="button-primary">Use this token</button>
+    </form>
+</section>
+
+<main class="list-layout" data-needs-login hidden>
+    <form id="recipe-form" class="panel recipe-form" novalidate>
+        <h2 id="form-title">New recipe</h2>
+
+        <div class="field" data-field="title">
+            <label for="title">Title</label>
+            <input id="title" maxlength="100" required placeholder="e.g. Lentil soup">
+            <p class="field-error" aria-live="polite"></p>
+        </div>
+
+        <div class="field" data-field="servings">
+            <label for="servings">Servings (1 to 20)</label>
+            <input id="servings" type="number" min="1" max="20" step="1" value="2" required>
+            <p class="field-error" aria-live="polite"></p>
+        </div>
+
+        <fieldset class="field" data-field="ingredient">
+            <legend>Ingredients (1 to 40). Leave the amount empty for "to taste".</legend>
+            <div id="ingredient-rows" class="ingredient-rows"></div>
+            <button id="add-ingredient" type="button" class="button-quiet">+ Ingredient</button>
+            <p class="field-error" aria-live="polite"></p>
+        </fieldset>
+
+        <div class="field" data-field="step">
+            <label for="steps">Steps (one per line, 1 to 30)</label>
+            <textarea id="steps" rows="6" required placeholder="Fry the onion.&#10;Add the lentils and water."></textarea>
+            <p class="field-error" aria-live="polite"></p>
+        </div>
+
+        <div class="field" data-field="notes">
+            <label for="notes">Notes (optional)</label>
+            <textarea id="notes" rows="3" maxlength="1000"></textarea>
+            <p class="field-error" aria-live="polite"></p>
+        </div>
+
+        <fieldset class="field" data-field="tag">
+            <legend>Tags (up to 10)</legend>
+            <div id="tag-boxes" class="tag-boxes"></div>
+            <p class="hint">Make tags on the <a href="recipes.html">Recipes</a> page.</p>
+            <p class="field-error" aria-live="polite"></p>
+        </fieldset>
+
+        <div class="field" data-field="photo">
+            <label for="photo">Photo (JPEG, PNG or WebP, at most 2 MB)</label>
+            <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+            <img id="photo-preview" class="photo-preview" alt="" hidden>
+            <p class="field-error" aria-live="polite"></p>
+        </div>
+
+        <div class="form-buttons">
+            <button type="submit" class="button-primary">Save recipe</button>
+            <a id="cancel" class="button-quiet" href="recipes.html">Cancel</a>
+        </div>
+        <p id="message" class="message" aria-live="polite"></p>
+    </form>
+</main>
+
+<script src="../js/config.js" defer></script>
+<script src="../js/session.js" defer></script>
+<script src="../js/api.js" defer></script>
+<script src="js/recipe-form.js" defer></script>
+</body>
+</html>

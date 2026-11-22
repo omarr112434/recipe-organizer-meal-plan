@@ -1,7 +1,7 @@
 // Recipe Library business rules as small pure functions (easy to unit test).
 // Every check runs on the server: the browser's checks are only for convenience.
-const { AppError, badRequest } = require('../services/errors');
-const validation = require('../services/validation');
+const { AppError, badRequest } = require('../../services/errors');
+const validation = require('../../services/validation');
 
 const LIMITS = {
   titleMin: 3,

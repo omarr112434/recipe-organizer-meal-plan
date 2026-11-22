@@ -1,6 +1,6 @@
 // Recipe Library settings. All come from environment variables (backend/.env locally, the Lambda's
 // settings on Floci), so no database password, bucket or key is ever in the code.
-const config = require('../config'); // loads backend/.env
+const config = require('../../config'); // loads backend/.env
 
 const env = process.env;
 

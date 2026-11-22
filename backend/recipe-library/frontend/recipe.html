@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http://localhost:4566; connect-src 'self' http://localhost:3000 http://localhost:4566 http://*.localhost.floci.io:4566; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <title>Recipe | Recipe Organizer</title>
+    <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="css/recipes.css">
+    <script src="/auth/js/auth-refresh.js"></script>
+</head>
+<body>
+<header class="app-header">
+    <div class="header-row">
+        <div class="brand">
+            <img class="brand-logo" src="../img/logo.svg" alt="">
+            <div>
+                <h1>Recipe Organizer</h1>
+                <p>Change the servings and every amount is worked out for you.</p>
+            </div>
+        </div>
+        <nav class="app-nav" aria-label="Main">
+            <a href="recipes.html" aria-current="page">Recipes</a>
+            <a href="../planner.html">Meal planner</a>
+            <a href="../shopping-list.html">Shopping list</a>
+            <a href="../pantry.html">Pantry</a>
+        </nav>
+    </div>
+</header>
+
+<section id="login-panel" class="panel login-panel" hidden>
+    <h2>You are not logged in</h2>
+    <p id="login-help"></p>
+    <form id="dev-token-form" hidden>
+        <label for="dev-token">Test token</label>
+        <textarea id="dev-token" rows="4" spellcheck="false"></textarea>
+        <button type="submit" class="button-primary">Use this token</button>
+    </form>
+</section>
+
+<main class="list-layout" data-needs-login hidden>
+    <article id="recipe" class="panel recipe-view" hidden>
+        <div class="list-head">
+            <h2 id="recipe-title"></h2>
+            <div class="list-tools">
+                <a id="edit-link" class="button-link" href="#">Edit</a>
+                <button id="delete" type="button" class="button-danger">Delete</button>
+            </div>
+        </div>
+        <p id="tags" class="tag-row"></p>
+        <img id="photo" class="recipe-photo" alt="" hidden>
+
+        <form id="servings-form" class="servings-form">
+            <label for="servings">Servings</label>
+            <input id="servings" type="number" min="1" max="20" step="1" required>
+            <button type="submit" class="button-quiet">Recalculate</button>
+            <span id="scaled-note" class="muted"></span>
+        </form>
+
+        <h3>Ingredients</h3>
+        <ul id="ingredients" class="ingredients"></ul>
+
+        <h3>Steps</h3>
+        <ol id="steps" class="steps"></ol>
+
+        <section id="notes-section" hidden>
+            <h3>Notes</h3>
+            <p id="notes" class="notes"></p>
+        </section>
+        <p id="source" class="hint" hidden>From <a id="source-link" rel="noopener noreferrer nofollow" target="_blank"></a></p>
+    </article>
+    <p id="message" class="message" aria-live="polite"></p>
+    <p><a href="recipes.html">&larr; All recipes</a></p>
+</main>
+
+<script src="../js/config.js" defer></script>
+<script src="../js/session.js" defer></script>
+<script src="../js/api.js" defer></script>
+<script src="js/recipe.js" defer></script>
+</body>
+</html>

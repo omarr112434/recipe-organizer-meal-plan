@@ -1,6 +1,6 @@
 const express = require('express');
-const { requireAuth } = require('../middleware/auth');
-const requireJson = require('../middleware/requireJson');
+const { requireAuth } = require('../../middleware/auth');
+const requireJson = require('../../middleware/requireJson');
 const { checkUserId, rateLimit } = require('./guards');
 
 // Every route: valid login token (401) -> plain user id (401) -> per-user rate limit (429).

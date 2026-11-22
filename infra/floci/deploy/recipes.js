@@ -41,7 +41,7 @@ function readDatabaseUrl(project) {
   const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find((text) => text.startsWith('RECIPES_DATABASE_URL='));
   const url = line ? line.slice('RECIPES_DATABASE_URL='.length).trim() : '';
   if (!url || url.includes('<password>')) {
-    throw new Error('RECIPES_DATABASE_URL in backend/.env is missing (see backend/recipes/README.md).');
+    throw new Error('RECIPES_DATABASE_URL in backend/.env is missing (see backend/recipe-library/README.md).');
   }
   const parsed = new URL(url);
   if (parsed.username !== 'recipes_app') {
@@ -178,4 +178,31 @@ async function setUpMonitoring(logs, cloudwatch, { logGroup, namespace, topicArn
   return { filters: filters.length, alarms: alarms.length };
 }
 
-module.exports = { RECIPES, readDatabaseUrl, storeDatabaseSecret, createImageBucket, policyStatements, lambdaVariables, setUpMonitoring };
+// The pages of this part (backend/recipe-library/frontend) go into the website bucket under recipes/,
+// next to Omar's pages, so links like ../js/api.js and ../css/style.css work the same as locally.
+const PAGE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+
+async function uploadPages(s3, PutObjectCommand, project, webBucket) {
+  const root = path.join(project, 'backend', 'recipe-library', 'frontend');
+  const files = [];
+  const walk = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const full = path.join(folder, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (PAGE_TYPES[path.extname(entry.name)]) files.push(path.relative(root, full).split(path.sep).join('/'));
+    }
+  };
+  walk(root);
+  for (const file of files) {
+    await s3.send(new PutObjectCommand({
+      Bucket: webBucket,
+      Key: `recipes/${file}`,
+      Body: fs.readFileSync(path.join(root, file)),
+      ContentType: PAGE_TYPES[path.extname(file)],
+      CacheControl: 'no-cache'
+    }));
+  }
+  return files.length;
+}
+
+module.exports = { RECIPES, readDatabaseUrl, uploadPages, storeDatabaseSecret, createImageBucket, policyStatements, lambdaVariables, setUpMonitoring };

@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { Client } = require('pg');
-const recipesConfig = require('../config');
+const recipesConfig = require('../backend/config');
 
 async function main() {
   const url = recipesConfig.adminDatabaseUrl;

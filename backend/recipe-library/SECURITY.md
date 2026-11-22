@@ -1,7 +1,7 @@
 # Recipe Library: security design (Ahmed Shakib)
 
 Every threat below is stopped **twice**: once in the backend (clear error message) and once in the
-database or AWS (even if the backend has a bug). Test names refer to `backend/tests/recipes.test.js`.
+database or AWS (even if the backend has a bug). Test names refer to `tests/recipes.test.js` in this folder.
 
 ## Threats and controls
 

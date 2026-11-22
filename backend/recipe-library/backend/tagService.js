@@ -1,9 +1,9 @@
 // Tags (F7): unique names per user, at most 30 per user, deleting a tag removes it from recipes.
 const { randomUUID } = require('node:crypto');
 const rules = require('./rules');
-const { badRequest, notFound, conflict } = require('../services/errors');
-const { isId } = require('../services/validation');
-const logger = require('../logger');
+const { badRequest, notFound, conflict } = require('../../services/errors');
+const { isId } = require('../../services/validation');
+const logger = require('../../logger');
 
 function createTagService({ repo }) {
   const tagNotFound = () => notFound('TAG_NOT_FOUND', 'Tag not found.');

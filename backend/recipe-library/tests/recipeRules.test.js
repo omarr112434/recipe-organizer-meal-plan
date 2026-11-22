@@ -1,7 +1,7 @@
-// Unit tests for the Recipe Library business rules (backend/recipes/rules.js).
+// Unit tests for the Recipe Library business rules (backend/recipe-library/backend/rules.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const rules = require('../recipes/rules');
+const rules = require('../backend/rules');
 
 const good = () => ({
   title: '  Lentil   soup ',
