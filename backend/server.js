@@ -5,7 +5,7 @@ const { createStore } = require('./storage');
 const { createRecipeSource } = require('./integrations/recipeSource');
 const { createCloudWatchSink } = require('./cloudwatch');
 const { loadSecrets } = require('./secrets');
-const { loadRecipeSecrets } = require('./recipes/secrets');
+const { loadRecipeSecrets } = require('./recipe-library/backend/secrets');
 
 async function main() {
   await loadSecrets(config);

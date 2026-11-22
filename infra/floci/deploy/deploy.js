@@ -123,7 +123,7 @@ function readJwtSecret() {
 const BACKEND_FILES = [
   'app.js', 'lambda.js', 'config.js', 'logger.js', 'cloudwatch.js', 'secrets.js', 'package.json', 'package-lock.json'
 ];
-const BACKEND_FOLDERS = ['controllers', 'routes', 'services', 'storage', 'integrations', 'middleware', 'data', 'scripts', 'recipes'];
+const BACKEND_FOLDERS = ['controllers', 'routes', 'services', 'storage', 'integrations', 'middleware', 'data', 'scripts', 'recipe-library'];
 
 function buildLambdaPackage() {
   const build = fs.mkdtempSync(path.join(os.tmpdir(), 'meal-plan-lambda-'));
@@ -531,6 +531,8 @@ async function main() {
   step('S3: website bucket with the pages');
   const uploaded = await deployWebsite(apiBase);
   done(`${uploaded} files in s3://${NAMES.webBucket}`);
+  const recipePages = await recipes.uploadPages(s3, PutObjectCommand, PROJECT, NAMES.webBucket);
+  done(`Recipe Library: ${recipePages} page files in s3://${NAMES.webBucket}/recipes/`);
 
   step('CloudWatch: metric filters and alarms, alarms send to an SNS topic');
   const monitoring = await setUpMonitoring();

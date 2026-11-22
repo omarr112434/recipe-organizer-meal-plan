@@ -3,3 +3,4 @@ node_modules
 tests
 requests.http
 npm-debug.log
+recipe-library/tests
