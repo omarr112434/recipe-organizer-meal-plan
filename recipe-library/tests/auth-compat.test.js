@@ -9,9 +9,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
-const { call } = require('../../tests/helpers'); // sets JWT_SECRET for the tests first
+const { call } = require('../../backend/tests/helpers'); // sets JWT_SECRET for the tests first
 
-const importService = path.resolve(__dirname, '../../../import-service');
+const importService = path.resolve(__dirname, '../../import-service');
 const available = fs.existsSync(path.join(importService, 'node_modules', 'jsonwebtoken'));
 const skip = available ? false : 'import-service/node_modules missing (run npm ci in import-service)';
 
@@ -23,9 +23,9 @@ before(async () => {
   if (!available) return;
   process.env.OTP_SECRET = 'other-secret-for-mfa-tokens-in-tests-0123456789'; // Bassem: must differ from JWT_SECRET
   tokens = require(path.join(importService, 'auth/backend/services/tokens.js'));
-  const { createApp } = require('../../app');
-  const memoryStore = require('../../storage/memoryStore');
-  const libraryRecipes = require('../../integrations/libraryRecipes');
+  const { createApp } = require('../../backend/app');
+  const memoryStore = require('../../backend/storage/memoryStore');
+  const libraryRecipes = require('../../backend/integrations/libraryRecipes');
   const { createRecipeLibrary } = require('../backend');
   const recipeLibrary = createRecipeLibrary({
     repo: require('../backend/repository/memory').create(),

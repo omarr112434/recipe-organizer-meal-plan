@@ -2,9 +2,9 @@
 // (from the login token) and the request body here; the store only saves what this file allows.
 const { randomUUID } = require('node:crypto');
 const rules = require('./rules');
-const { badRequest, notFound, conflict } = require('../../services/errors');
-const { isId } = require('../../services/validation');
-const logger = require('../../logger');
+const { badRequest, notFound, conflict } = require('../../backend/services/errors');
+const { isId } = require('../../backend/services/validation');
+const logger = require('../../backend/logger');
 
 const NOT_FOUND_MESSAGE = 'Recipe not found.';
 
@@ -187,9 +187,16 @@ function createRecipeService({ repo, images }) {
     const deleted = await repo.deleteRecipe(userId, recipe.id);
     if (!deleted) throw denied(userId, recipeId, 'delete');
 
+    // The recipe is already deleted (Neon). If the meal plan store (DynamoDB) is down right now, the
+    // delete still counts: the planner shows "no longer in your library" and the shopping list skips it.
     let removedFromPlans = 0;
     if (mealPlans && typeof mealPlans.removeRecipeEverywhere === 'function') {
-      removedFromPlans = await mealPlans.removeRecipeEverywhere(userId, recipe.id);
+      try {
+        removedFromPlans = await mealPlans.removeRecipeEverywhere(userId, recipe.id);
+      } catch (error) {
+        logger.warn('meal plan clean-up failed', { event: 'mealplan_cleanup_failed', user: userId, recipe: recipe.id, reason: error.name });
+        removedFromPlans = null;
+      }
     }
     if (recipe.imageKey) await removeImage(recipe.imageKey, userId);
 

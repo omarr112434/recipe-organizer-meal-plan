@@ -1,9 +1,10 @@
 // Creates the Recipe Library tables on Neon:   npm run db:recipes
 // Uses RECIPES_ADMIN_DATABASE_URL (the owner, neondb_owner) from backend/.env, never recipes_app:
 // the app user may only read and write rows, not create tables.
+const need = require('../backend/packages'); // the API's installed packages (backend/node_modules)
 const fs = require('node:fs');
 const path = require('node:path');
-const { Client } = require('pg');
+const { Client } = need('pg');
 const recipesConfig = require('../backend/config');
 
 async function main() {

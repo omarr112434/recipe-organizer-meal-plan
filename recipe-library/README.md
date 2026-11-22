@@ -5,8 +5,9 @@ scale them to more or fewer people, add photos, and feed them to the meal planne
 Data in **Neon Postgres** (project `team07-recipe-library`, database `recipes`, user `recipes_app`),
 photos in a **private S3 bucket** (Floci locally). Security design and threat list: [SECURITY.md](SECURITY.md).
 
-It runs inside the same API as the Meal Plan service (team decision), mounted at `/api/recipes` and
-`/api/tags`. Login comes from Ahmed Bassem's auth service: same token format, same `JWT_SECRET`.
+The folder sits next to `backend/`. The code runs inside the same API as the Meal Plan service (team
+decision), mounted at `/api/recipes` and `/api/tags`, and uses that API's installed packages
+(`backend/package.json`, loaded through `backend/packages.js`), so there is one install and one image. Login comes from Ahmed Bassem's auth service: same token format, same `JWT_SECRET`.
 
 ## Folders
 
@@ -20,9 +21,9 @@ It runs inside the same API as the Meal Plan service (team decision), mounted at
 | tests | automated tests (`npm test` in backend) |
 | scripts | `share-jwt-secret.js` (`npm run jwt:share`) |
 
-Outside this folder (small "Integration" commits): `backend/app.js` mounts it,
+Outside this folder (small "Integration" commits): `backend/app.js` mounts it, `backend/Dockerfile` (built from the project folder) copies it,
 `backend/services/recipeService.js` gives the planner its two functions, `frontend/nginx.conf` forwards
-`/recipes/`, the menu links, and `infra/floci/deploy/recipes.js` (+ hooks in `deploy.js`) deploys it.
+`/recipes/`, the menu links, and `infra/floci/deploy/recipes.js` (+ hooks in `deploy.js`) deploys it; the Lambda zip has `backend/` and `recipe-library/` side by side.
 
 ## Endpoints
 

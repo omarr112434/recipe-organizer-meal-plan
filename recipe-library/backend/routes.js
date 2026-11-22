@@ -1,6 +1,7 @@
-const express = require('express');
-const { requireAuth } = require('../../middleware/auth');
-const requireJson = require('../../middleware/requireJson');
+const need = require('./packages'); // the API's installed packages (backend/node_modules)
+const express = need('express');
+const { requireAuth } = require('../../backend/middleware/auth');
+const requireJson = require('../../backend/middleware/requireJson');
 const { checkUserId, rateLimit } = require('./guards');
 
 // Every route: valid login token (401) -> plain user id (401) -> per-user rate limit (429).

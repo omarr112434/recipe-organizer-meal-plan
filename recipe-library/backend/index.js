@@ -1,6 +1,6 @@
-// Recipe Library service (Ahmed Shakib). The whole service is in backend/recipe-library/:
+// Recipe Library service (Ahmed Shakib). The whole service is in recipe-library/ (next to backend/):
 //
-//   backend/   the API code (this folder)
+//   backend/   the API code (this folder); packages.js loads the API's installed packages
 //     rules.js             business rules as small pure functions (limits, ingredients, scaling, photos)
 //     recipeService.js     F1-F6: create, edit, list/search, open + scale, delete (+ meal plans), photos
 //     tagService.js        F7: tags
@@ -12,11 +12,12 @@
 //     repository/          postgres.js (Neon) and memory.js (tests / no database)
 //   db/        SQL for Neon: neon-setup.sql (user + rights), 001_recipes.sql (tables, RLS)
 //   frontend/  the pages: recipes.html, recipe-form.html, recipe.html (served at /recipes/)
-//   tests/     npm test
+//   tests/     npm test (run in backend/)
 //
 // app.js mounts it; services/recipeService.js gives Omar's planner the two functions it needs.
+const need = require('./packages'); // the API's installed packages (backend/node_modules)
 const path = require('node:path');
-const express = require('express');
+const express = need('express');
 const recipesConfig = require('./config');
 const { createRecipeService } = require('./recipeService');
 const { createTagService } = require('./tagService');

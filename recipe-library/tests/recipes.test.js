@@ -2,15 +2,16 @@
 //   npm test                                                   -> in-memory recipe store
 //   TEST_RECIPES_DATABASE_URL=postgresql://... npm test        -> the real tables on Neon
 //     (uses random user ids and deletes its own rows afterwards)
+const need = require('../backend/packages'); // the API's installed packages (backend/node_modules)
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
-const { tokenFor, call, secret } = require('../../tests/helpers');
-const jwt = require('jsonwebtoken');
-const { createApp } = require('../../app');
-const memoryStore = require('../../storage/memoryStore');
-const libraryRecipes = require('../../integrations/libraryRecipes');
+const { tokenFor, call, secret } = require('../../backend/tests/helpers');
+const jwt = need('jsonwebtoken');
+const { createApp } = require('../../backend/app');
+const memoryStore = require('../../backend/storage/memoryStore');
+const libraryRecipes = require('../../backend/integrations/libraryRecipes');
 const { createRecipeLibrary } = require('../backend');
 const imageService = require('../backend/imageService');
 
@@ -531,4 +532,14 @@ test('S15 database errors are turned into safe answers (nothing from Postgres is
       assert.doesNotMatch(out.message, /secret|syntax|byte|statement|connections/);
     }
   }
+});
+
+test('R13 deleting still works when the meal plan store is down (recipe deleted, clean-up logged)', async () => {
+  const { createRecipeService } = require('../backend/recipeService');
+  const repo = require('../backend/repository/memory').create();
+  const service = createRecipeService({ repo, images: { viewUrl: async () => null, remove: async () => {} } });
+  const recipe = await service.createRecipe(aliceId, soup());
+  const downMealPlans = { removeRecipeEverywhere: async () => { throw new Error('DynamoDB unreachable'); } };
+  assert.deepEqual(await service.deleteRecipe(aliceId, recipe.id, downMealPlans), { deleted: true, removedFromPlans: null });
+  assert.equal(await repo.findRecipe(aliceId, recipe.id), null);
 });

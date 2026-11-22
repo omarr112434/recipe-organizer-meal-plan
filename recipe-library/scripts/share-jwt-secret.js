@@ -8,8 +8,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const backendEnv = path.resolve(__dirname, '../../.env');
-const authEnv = path.resolve(__dirname, '../../../import-service/.env');
+const backendEnv = path.resolve(__dirname, '../../backend/.env');
+const authEnv = path.resolve(__dirname, '../../import-service/.env');
 
 function readKey(text, key) {
   const line = text.split(/\r?\n/).find((row) => row.startsWith(`${key}=`));

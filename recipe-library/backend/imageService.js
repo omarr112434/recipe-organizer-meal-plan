@@ -3,8 +3,9 @@
 //             the content type and size are part of the signature, so S3 refuses any other file
 //   view   -> the API makes a presigned GET link (10 minutes)
 // Making a link is a local calculation (no call to S3), so it also works in the tests.
-const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
-const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const need = require('./packages'); // the API's installed packages (backend/node_modules)
+const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = need('@aws-sdk/client-s3');
+const { getSignedUrl } = need('@aws-sdk/s3-request-presigner');
 
 function makeClient(aws, endpoint) {
   return new S3Client({

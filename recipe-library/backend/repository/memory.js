@@ -1,8 +1,8 @@
 // In-memory Recipe Library store: used by the tests and when no Neon database is set.
 // Same behaviour as postgres.js (unique titles and tag names, version checks, tag links).
-const { AlreadyExistsError, VersionConflictError } = require('../../../storage/errors');
+const { AlreadyExistsError, VersionConflictError } = require('../../../backend/storage/errors');
 
-const { badRequest } = require('../../../services/errors');
+const { badRequest } = require('../../../backend/services/errors');
 
 const MAX_RECIPES = 500; // same limit as the trigger in db/001_recipes.sql
 const copy = (value) => (value ? structuredClone(value) : null);

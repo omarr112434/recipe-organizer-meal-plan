@@ -4,7 +4,7 @@
 //   rateLimit    per user: a flood of requests (scripted attack, stuck page) gets 429 instead of
 //                filling the database or using up Neon's connections. Counted in memory per API
 //                instance (on Lambda: per container), which is enough to stop one abusive user.
-const logger = require('../../logger');
+const logger = require('../../backend/logger');
 
 const USER_ID = /^[A-Za-z0-9_.@-]{1,128}$/;
 

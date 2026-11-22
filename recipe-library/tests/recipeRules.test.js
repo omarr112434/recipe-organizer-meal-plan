@@ -1,4 +1,4 @@
-// Unit tests for the Recipe Library business rules (backend/recipe-library/backend/rules.js).
+// Unit tests for the Recipe Library business rules (recipe-library/backend/rules.js).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const rules = require('../backend/rules');
