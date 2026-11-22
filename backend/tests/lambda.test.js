@@ -2,6 +2,7 @@
 // Sends requests in the shape API Gateway HTTP APIs use (payload format 2.0).
 process.env.JWT_SECRET = 'test-secret-for-automated-tests-only-0123456789';
 process.env.DATA_STORE = 'memory';
+process.env.RECIPE_SOURCE = 'sample'; // the sample recipes, even when backend/.env says library
 process.env.LOG_LEVEL = 'silent';
 process.env.CORS_ORIGINS = 'http://team07-meal-plan-web.s3-website-us-east-1.localhost:4566';
 

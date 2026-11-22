@@ -154,6 +154,9 @@ async function main() {
     item('SNS topic', `${nameOf(deployed.alarmTopic)} (${(subscriptions.Subscriptions || []).length} subscriptions)`);
   });
 
+  // Recipe Library (Ahmed Shakib): its photo bucket, KMS key, secret, IAM statements, routes, alarms
+  await require('./recipes').show({ section, item, AWS, deployed });
+
   say('');
   // the same text, kept for the report (the folder is git-ignored)
   const saved = path.join(PROJECT, 'infra', 'floci', 'deploy', 'out', 'show-on-floci.txt');

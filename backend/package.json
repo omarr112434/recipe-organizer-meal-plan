@@ -7,10 +7,13 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\" \"../recipe-library/tests/*.test.js\"",
     "test:floci": "node scripts/test-plan.js floci",
     "test:memory": "node scripts/test-plan.js memory",
-    "dev-token": "node scripts/dev-token.js"
+    "dev-token": "node scripts/dev-token.js",
+    "db:recipes": "node ../recipe-library/db/migrate.js",
+    "jwt:share": "node ../recipe-library/scripts/share-jwt-secret.js",
+    "db:encrypt-notes": "node ../recipe-library/db/encrypt-existing-notes.js"
   },
   "engines": {
     "node": ">=20"
@@ -18,12 +21,16 @@
   "dependencies": {
     "@aws-sdk/client-cloudwatch-logs": "^3.1170.0",
     "@aws-sdk/client-dynamodb": "^3.1170.0",
+    "@aws-sdk/client-kms": "^3.1175.0",
+    "@aws-sdk/client-s3": "^3.1175.0",
     "@aws-sdk/client-secrets-manager": "^3.1175.0",
     "@aws-sdk/lib-dynamodb": "^3.1170.0",
+    "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
     "serverless-http": "^3.2.0"
   }
 }

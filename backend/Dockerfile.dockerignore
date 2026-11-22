@@ -1,0 +1,11 @@
+# Used by Docker for backend/Dockerfile (built from the project folder): send ONLY the API and the
+# Recipe Library, never secrets, tests or the other services.
+*
+!backend
+!recipe-library
+**/node_modules
+**/.env
+**/npm-debug.log
+backend/tests
+backend/requests.http
+recipe-library/tests

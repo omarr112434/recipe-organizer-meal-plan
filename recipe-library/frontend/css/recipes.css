@@ -1,0 +1,252 @@
+/* Recipe Library pages: only what style.css (the shared kitchen theme) does not have yet. */
+
+.library-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(14rem, 1fr);
+    gap: 1rem;
+    max-width: 72rem;
+    margin: 1rem auto;
+    padding: 0 1rem;
+}
+
+.search-form {
+    display: grid;
+    grid-template-columns: 2fr 2fr 1.5fr auto;
+    gap: 0.5rem;
+    align-items: end;
+    margin-bottom: 1rem;
+}
+
+.search-form select,
+.servings-form input {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1.5px solid #d9cbb8;
+    border-radius: 0.5rem;
+    font: inherit;
+}
+
+.recipe-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.recipe-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    height: 100%;
+    padding: 0.6rem;
+    border: 1.5px solid #eadfce;
+    border-radius: 0.75rem;
+    background: white;
+    color: inherit;
+    text-decoration: none;
+}
+
+.recipe-card:hover {
+    border-color: var(--saffron);
+}
+
+.recipe-thumb {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 0.5rem;
+    background: #fff8ea;
+}
+
+.recipe-thumb.placeholder {
+    display: grid;
+    place-items: center;
+    font-size: 2.5rem;
+}
+
+.tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.tag-chip {
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: #fff1d6;
+    font-size: 0.8rem;
+}
+
+.pager {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 1rem;
+}
+
+.tag-form {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+    align-items: end;
+}
+
+.tag-form label {
+    grid-column: 1 / -1;
+}
+
+.tag-list {
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.tag-list li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.25rem;
+    margin-bottom: 0.35rem;
+}
+
+.recipe-form .field {
+    margin-bottom: 1rem;
+    border: 0;
+    padding: 0;
+}
+
+.recipe-form legend {
+    font-weight: 600;
+    margin-bottom: 0.35rem;
+}
+
+.field.has-error input,
+.field.has-error textarea {
+    border-color: var(--red);
+}
+
+.field-error {
+    margin: 0.25rem 0 0;
+    color: var(--red);
+    font-size: 0.9rem;
+}
+
+.field-error:empty {
+    display: none;
+}
+
+.ingredient-rows {
+    display: grid;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+}
+
+.ingredient-row {
+    display: grid;
+    grid-template-columns: 6rem 8rem 1fr auto;
+    gap: 0.4rem;
+}
+
+.tag-boxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+}
+
+.tag-box {
+    display: inline-flex;
+    gap: 0.35rem;
+    align-items: center;
+    font-weight: normal;
+}
+
+.photo-preview,
+.recipe-photo {
+    display: block;
+    max-width: 100%;
+    max-height: 18rem;
+    margin-top: 0.5rem;
+    border-radius: 0.75rem;
+    object-fit: cover;
+}
+
+.servings-form {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 1rem 0;
+}
+
+.servings-form input {
+    width: 5rem;
+}
+
+.ingredients,
+.steps {
+    line-height: 1.7;
+}
+
+.notes {
+    white-space: pre-line;
+}
+
+@media (max-width: 760px) {
+    .library-layout,
+    .search-form {
+        grid-template-columns: 1fr;
+    }
+
+    .ingredient-row {
+        grid-template-columns: 5rem 6rem 1fr auto;
+    }
+}
+
+/* ---------- share links ---------- */
+
+.share-panel {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1.5px dashed #eadfce;
+}
+
+.share-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.share-form select {
+    padding: 0.5rem;
+    border: 1.5px solid #d9cbb8;
+    border-radius: 0.5rem;
+    font: inherit;
+}
+
+.new-link {
+    margin-top: 0.75rem;
+}
+
+.copy-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+}
+
+.share-list {
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.share-list li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid #f1e8da;
+    font-size: 0.9rem;
+}
