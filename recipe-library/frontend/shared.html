@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http://localhost:4566; connect-src 'self' http://localhost:3000 http://localhost:4566 http://*.localhost.floci.io:4566; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <!-- the link code is in this page's address: never pass the address on to other sites -->
+    <meta name="referrer" content="no-referrer">
+    <title>Shared recipe | Recipe Organizer</title>
+    <link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="css/recipes.css">
+</head>
+<body>
+<header class="app-header">
+    <div class="header-row">
+        <div class="brand">
+            <img class="brand-logo" src="../img/logo.svg" alt="">
+            <div>
+                <h1>Recipe Organizer</h1>
+                <p>A recipe someone shared with you.</p>
+            </div>
+        </div>
+    </div>
+</header>
+
+<main class="list-layout">
+    <article id="recipe" class="panel recipe-view" hidden>
+        <h2 id="recipe-title"></h2>
+        <p id="expires" class="hint"></p>
+        <img id="photo" class="recipe-photo" alt="" hidden>
+        <p id="servings" class="muted"></p>
+
+        <h3>Ingredients</h3>
+        <ul id="ingredients" class="ingredients"></ul>
+
+        <h3>Steps</h3>
+        <ol id="steps" class="steps"></ol>
+
+        <section id="notes-section" hidden>
+            <h3>Notes</h3>
+            <p id="notes" class="notes"></p>
+        </section>
+    </article>
+    <p id="message" class="message" aria-live="polite"></p>
+    <p class="hint">Want your own recipe book? <a href="/auth/register.html">Create a free account</a>.</p>
+</main>
+
+<script src="../js/config.js" defer></script>
+<script src="js/shared.js" defer></script>
+</body>
+</html>

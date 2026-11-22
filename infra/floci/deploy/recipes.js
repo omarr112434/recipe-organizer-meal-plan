@@ -23,7 +23,7 @@ const { PutMetricAlarmCommand } = require('@aws-sdk/client-cloudwatch');
 const RECIPES = {
   bucket: 'team07-recipe-images',
   secret: 'recipe-organizer/recipes-db-url',
-  routes: ['ANY /api/recipes', 'ANY /api/recipes/{proxy+}', 'ANY /api/tags', 'ANY /api/tags/{proxy+}']
+  routes: ['ANY /api/recipes', 'ANY /api/recipes/{proxy+}', 'ANY /api/tags', 'ANY /api/tags/{proxy+}', 'ANY /api/shared/{proxy+}']
 };
 
 async function ignore(names, promise) {
@@ -141,7 +141,8 @@ async function setUpMonitoring(logs, cloudwatch, { logGroup, namespace, topicArn
     { name: 'recipe-image-rejected', pattern: '{ $.event = "image_rejected" }', metric: 'RecipeImageRejected' },
     { name: 'recipe-rate-limited', pattern: '{ $.event = "recipe_rate_limited" }', metric: 'RecipeRateLimited' },
     { name: 'recipe-db-refused', pattern: '{ $.event = "db_refused" }', metric: 'RecipeDbRefused' },
-    { name: 'recipe-rls-violation', pattern: '{ $.event = "rls_violation" }', metric: 'RecipeRlsViolation' }
+    { name: 'recipe-rls-violation', pattern: '{ $.event = "rls_violation" }', metric: 'RecipeRlsViolation' },
+    { name: 'recipe-share-guessing', pattern: '{ $.event = "share_not_found" }', metric: 'RecipeShareNotFound' }
   ];
   for (const filter of filters) {
     await logs.send(new PutMetricFilterCommand({
@@ -158,6 +159,8 @@ async function setUpMonitoring(logs, cloudwatch, { logGroup, namespace, topicArn
     { name: 'recipes-bad-photos', metric: 'RecipeImageRejected', threshold: 10, text: '10+ refused photo uploads in 5 minutes' },
     { name: 'recipes-flooding', metric: 'RecipeRateLimited', threshold: 3, text: 'Users hitting the rate limit (possible scripted attack)' },
     { name: 'recipes-db-refused', metric: 'RecipeDbRefused', threshold: 5, text: 'The database refused 5+ queries in 5 minutes (bad input reached it)' },
+    { name: 'recipes-share-guessing', metric: 'RecipeShareNotFound', threshold: 20,
+      text: '20+ wrong share links in 5 minutes: someone may be guessing link codes' },
     { name: 'recipes-rls-violation', metric: 'RecipeRlsViolation', threshold: 1, text: 'Row-Level Security stopped a query: a bug tried to reach another user\'s data' }
   ];
   for (const alarm of alarms) {

@@ -201,3 +201,52 @@
         grid-template-columns: 5rem 6rem 1fr auto;
     }
 }
+
+/* ---------- share links ---------- */
+
+.share-panel {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1.5px dashed #eadfce;
+}
+
+.share-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.share-form select {
+    padding: 0.5rem;
+    border: 1.5px solid #d9cbb8;
+    border-radius: 0.5rem;
+    font: inherit;
+}
+
+.new-link {
+    margin-top: 0.75rem;
+}
+
+.copy-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+}
+
+.share-list {
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.share-list li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid #f1e8da;
+    font-size: 0.9rem;
+}

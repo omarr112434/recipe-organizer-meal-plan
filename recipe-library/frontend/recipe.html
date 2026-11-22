@@ -69,6 +69,30 @@
             <p id="notes" class="notes"></p>
         </section>
         <p id="source" class="hint" hidden>From <a id="source-link" rel="noopener noreferrer nofollow" target="_blank"></a></p>
+
+        <section class="share-panel" aria-labelledby="share-title">
+            <h3 id="share-title">Share this recipe</h3>
+            <p class="hint">Anyone with the link can <strong>read</strong> this recipe (not change it) until the link
+                expires. They don't see your name or your other recipes. You can stop a link any time.</p>
+            <form id="share-form" class="share-form">
+                <label for="share-hours">The link works for</label>
+                <select id="share-hours">
+                    <option value="1">1 hour</option>
+                    <option value="24" selected>1 day</option>
+                    <option value="168">7 days</option>
+                </select>
+                <button type="submit" class="button-primary">Create link</button>
+            </form>
+            <div id="new-link" class="new-link" hidden>
+                <label for="new-link-url">Your new link. It is shown <strong>only once</strong>: copy it now.</label>
+                <div class="copy-row">
+                    <input id="new-link-url" readonly>
+                    <button id="copy-link" type="button" class="button-quiet">Copy</button>
+                </div>
+            </div>
+            <ul id="share-list" class="share-list"></ul>
+            <p id="share-message" class="message" aria-live="polite"></p>
+        </section>
     </article>
     <p id="message" class="message" aria-live="polite"></p>
     <p><a href="recipes.html">&larr; All recipes</a></p>

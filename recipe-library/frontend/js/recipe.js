@@ -106,4 +106,82 @@ deleteButton.addEventListener('click', async () => {
   }
 });
 
-requireLogin(() => load());
+// ---------- share links ----------
+const shareList = document.querySelector('#share-list');
+const shareMessage = document.querySelector('#share-message');
+const newLink = document.querySelector('#new-link');
+const newLinkUrl = document.querySelector('#new-link-url');
+
+function showShare(text, kind = '') {
+  shareMessage.textContent = text;
+  shareMessage.className = `message ${kind}`.trim();
+}
+
+const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+async function loadShares() {
+  try {
+    const shares = await api(`/recipes/${encodeURIComponent(recipeId)}/shares`);
+    shareList.replaceChildren(...shares.map((share) => {
+      const row = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = `Link made ${when(share.createdAt)} · works until ${when(share.expiresAt)} · opened ${share.viewCount} ${share.viewCount === 1 ? 'time' : 'times'}`;
+      const stop = document.createElement('button');
+      stop.type = 'button';
+      stop.className = 'button-quiet';
+      stop.textContent = 'Stop sharing';
+      stop.addEventListener('click', () => stopShare(share, stop));
+      row.append(text, stop);
+      return row;
+    }));
+  } catch (error) {
+    showShare(error.message, 'error');
+  }
+}
+
+async function stopShare(share, button) {
+  if (button.dataset.armed !== 'yes') {
+    button.dataset.armed = 'yes';
+    button.textContent = 'Sure? Stop it';
+    return;
+  }
+  try {
+    await api(`/recipes/${encodeURIComponent(recipeId)}/shares/${encodeURIComponent(share.id)}`, { method: 'DELETE' });
+    showShare('Link stopped: it does not work any more.', 'ok');
+    newLink.hidden = true;
+    await loadShares();
+  } catch (error) {
+    showShare(error.message, 'error');
+  }
+}
+
+document.querySelector('#share-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    const hours = Number(document.querySelector('#share-hours').value);
+    const made = await api(`/recipes/${encodeURIComponent(recipeId)}/shares`, { method: 'POST', body: { hours } });
+    // the code goes after "#": browsers never send that part to a server or in a Referer header
+    newLinkUrl.value = new URL(`shared.html#${made.code}`, window.location.href).href;
+    newLink.hidden = false;
+    newLinkUrl.select();
+    showShare(`Link made. It works until ${when(made.expiresAt)}.`, 'ok');
+    await loadShares();
+  } catch (error) {
+    showShare(error.message, 'error');
+  }
+});
+
+document.querySelector('#copy-link').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(newLinkUrl.value);
+  } catch {
+    newLinkUrl.select();
+    document.execCommand('copy'); // older browsers
+  }
+  showShare('Copied. Send it to whoever should see this recipe.', 'ok');
+});
+
+requireLogin(() => {
+  load();
+  loadShares();
+});
