@@ -1,0 +1,38 @@
+{
+  "name": "import-service",
+  "version": "0.1.0",
+  "description": "Recipe Organizer (Team 07): Auth + Import and Ingredient service (owner: Ahmed Bassem)",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\" \"auth/tests/**/*.test.js\"",
+    "audit": "npm audit --audit-level=high",
+    "scan:secrets": "docker run --rm -v \"%cd%/..:/repo\" zricethezav/gitleaks:v8.24.3 detect --source=/repo --config=/repo/import-service/.gitleaks.toml --redact --no-banner",
+    "scan:secrets:bash": "docker run --rm -v \"$(pwd)/..:/repo\" zricethezav/gitleaks:v8.24.3 detect --source=/repo --config=/repo/import-service/.gitleaks.toml --redact --no-banner",
+    "hooks:install": "node -e \"const fs=require('fs'),p=require('path');const d=p.join(require('child_process').execSync('git rev-parse --git-path hooks').toString().trim());fs.copyFileSync('scripts/pre-commit',p.join(d,'pre-commit'));fs.chmodSync(p.join(d,'pre-commit'),0o755);console.log('pre-commit secret scan installed')\"",
+    "db:check:auth": "node auth/db/check-protections.js",
+    "check": "npm run audit && npm test",
+    "make-admin": "node auth/scripts/make-admin.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1175.0",
+    "@aws-sdk/client-secrets-manager": "^3.1175.0",
+    "@aws-sdk/client-sesv2": "^3.1175.0",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "serverless-http": "^4.0.0",
+    "zod": "^4.6.7"
+  }
+}

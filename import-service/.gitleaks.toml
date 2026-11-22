@@ -1,0 +1,30 @@
+# Secret scan for the whole repository (all commits): npm run scan:secrets
+# Uses gitleaks' built-in rules (AWS keys, JWTs, private keys, API keys...) plus two of ours.
+title = "Team 07 secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "postgres-url-with-password"
+description = "Postgres connection string with a real password"
+regex = '''postgres(?:ql)?://[^:\s/]+:([^@\s<>]{6,})@'''
+secretGroup = 1
+
+[[rules]]
+id = "jwt-secret-assignment"
+description = "JWT_SECRET set to a real value"
+regex = '''JWT_SECRET\s*=\s*([A-Za-z0-9+/=_\-]{32,})'''
+secretGroup = 1
+
+[allowlist]
+description = "Placeholders and Floci's dummy credentials are not secrets"
+regexes = [
+  '''change-me''',
+  '''<password>''',
+  '''x{32,}''',
+]
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)package-lock\.json$''',
+]

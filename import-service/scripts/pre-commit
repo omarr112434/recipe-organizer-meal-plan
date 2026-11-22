@@ -1,0 +1,18 @@
+#!/bin/sh
+# Blocks a commit if the staged changes contain a secret (gitleaks in Docker).
+# Install once (Git Bash, inside import-service):  npm run hooks:install
+export MSYS_NO_PATHCONV=1   # Git Bash: don't turn /repo into C:/Program Files/Git/repo
+repo_root="$(git rev-parse --show-toplevel)"
+# Docker Desktop on Windows needs C:/Users/... instead of /c/Users/...
+if command -v cygpath >/dev/null 2>&1; then repo_root="$(cygpath -m "$repo_root")"; fi
+if ! docker info >/dev/null 2>&1; then
+  echo "pre-commit: Docker is not running, secret scan skipped. Start Docker Desktop and commit again." >&2
+  exit 1
+fi
+docker run --rm -v "$repo_root:/repo" -w /repo zricethezav/gitleaks:v8.24.3 \
+  git --staged --config=/repo/import-service/.gitleaks.toml --redact --no-banner /repo
+status=$?
+if [ $status -ne 0 ]; then
+  echo "pre-commit: possible secret found in staged changes (or the scan could not run). Commit blocked." >&2
+fi
+exit $status
