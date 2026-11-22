@@ -4,7 +4,7 @@ Cloud Computing and Cloud Security (26CSCN29H), group project.
 
 | Service | Owner | Status |
 |---|---|---|
-| Recipe Library | Ahmed Shakib | not merged yet |
+| **Recipe Library** | **Ahmed Shakib** | **done** (`recipe-library/`) |
 | Import and Ingredient | Ahmed Bassem | in progress |
 | **Authentication / identity** (shared) | **Ahmed Bassem** | **done** (`import-service/`) |
 | **Meal Plan and Shopping List** | **Omar Hany** | **done** (`backend/`, `frontend/`) |
@@ -25,6 +25,23 @@ admin page for users. Pages: `http://localhost:8080/auth/login.html` and `/auth/
 - Codes sent by email are visible at http://localhost:4566/_aws/ses (Floci keeps them).
 - Details, endpoints and tests: `import-service/auth/README.md`; deployment: `import-service/infra/README.md`.
 - `DEPLOY-FLOCI.bat` (S3 website) does not include the login pages yet; there the test-token box is used.
+
+## Recipe Library (`recipe-library/`, Ahmed Shakib)
+
+Save recipes with structured ingredients, search them (title, tag, ingredient), scale them to more or
+fewer people, add photos, tag them, and share one recipe read-only with a link that expires. The
+planner and the shopping list use these recipes. Pages: `http://localhost:8080/recipes/recipes.html`
+("Recipes" in every menu). It runs inside the same API as the Meal Plan service (`/api/recipes`,
+`/api/tags`, `/api/shared`).
+
+- **Data in Neon Postgres** with Row-Level Security; **photos in a private S3 bucket**; private notes
+  **encrypted with AWS KMS**; hidden GPS data removed from photos. Security design: `recipe-library/SECURITY.md`.
+- **`START.bat` and `DEPLOY-FLOCI.bat` set it up automatically** (photo bucket, KMS key, and on Floci also
+  Secrets Manager, IAM, API Gateway routes and 7 CloudWatch alarms). `SHOW-ON-FLOCI.bat` lists them.
+- **The Neon password is never in Git.** Put the `RECIPES_DATABASE_URL` line (get it privately from
+  Ahmed Shakib) in `backend/.env`. Without it everything still works, but recipes are kept in memory
+  and are lost when the API restarts.
+- Details, endpoints and tests: `recipe-library/README.md`; Floci step by step: `recipe-library/FLOCI-GUIDE.md`.
 
 The Meal Plan and Shopping List service lets a user:
 

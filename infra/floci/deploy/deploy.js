@@ -520,7 +520,7 @@ async function main() {
   step('Recipe Library: Neon connection string into Secrets Manager, private photo bucket in S3');
   const dbSecretArn = await recipes.storeDatabaseSecret(secrets, recipes.readDatabaseUrl(PROJECT));
   await recipes.createImageBucket(s3, [SITE_ORIGIN, BROWSER_ENDPOINT, 'http://localhost:8080']);
-  done(`${dbSecretArn}, s3://${recipes.RECIPES.bucket} (private, encrypted)`);
+  done(`${dbSecretArn || 'no Neon address in backend/.env: recipes kept in memory'}, s3://${recipes.RECIPES.bucket} (private, encrypted)`);
 
   step('IAM: Lambda role with least privilege (own tables, own logs, own secrets, own photo folder)');
   const notesKeyArn = await recipes.createNotesKey(AWS); // Recipe Library: KMS key for private notes

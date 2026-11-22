@@ -33,6 +33,13 @@ async function main() {
   }
 
   const store = await createStore(config);
+  if (config.autoCreateTables && config.recipeSource === 'library') {
+    // Recipe Library: its private photo bucket and notes key on Floci (like the tables above)
+    const recipesConfig = require('../recipe-library/backend/config');
+    await require('../recipe-library/backend/awsSetup').ensureRecipeAwsResources({
+      aws: recipesConfig.aws, bucket: recipesConfig.imagesBucket, notesKeyId: recipesConfig.notesKeyId, corsOrigins: config.corsOrigins
+    });
+  }
   const recipes = createRecipeSource(config);
   if (recipes.kind === 'sample') {
     logger.warn('using the sample recipes (RECIPE_SOURCE=sample) until the Recipe Library service is plugged in');
