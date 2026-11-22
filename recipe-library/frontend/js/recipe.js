@@ -72,7 +72,11 @@ async function load(servings) {
   try {
     const query = servings ? `?servings=${encodeURIComponent(servings)}` : '';
     render(await api(`/recipes/${encodeURIComponent(recipeId)}${query}`));
-    show('');
+    if (new URLSearchParams(window.location.search).get('photo') === 'location-removed' && !servings) {
+      show('Privacy: your photo contained the GPS position where it was taken. We removed it, so nobody can see where it was taken.', 'ok');
+    } else {
+      show('');
+    }
   } catch (error) {
     if (error.status === 404) {
       view.hidden = true;

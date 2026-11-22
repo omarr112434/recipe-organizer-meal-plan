@@ -2,6 +2,7 @@
 // (from the login token) and the request body here; the store only saves what this file allows.
 const { randomUUID } = require('node:crypto');
 const rules = require('./rules');
+const { stripPhotoMetadata } = require('./photoMetadata');
 const { AppError, badRequest, notFound, conflict } = require('../../backend/services/errors');
 const { isId } = require('../../backend/services/validation');
 const logger = require('../../backend/logger');
@@ -118,7 +119,7 @@ function createRecipeService({ repo, images }) {
     if (version !== current.version) {
       throw conflict('VERSION_CONFLICT', 'Changed elsewhere, please reload.');
     }
-    if (changes.imageKey) await checkUploadedPhoto(userId, changes.imageKey);
+    const photoPrivacy = changes.imageKey ? await checkUploadedPhoto(userId, changes.imageKey) : undefined;
     if (changes.tagIds) await checkTags(userId, changes.tagIds);
     if (changes.title !== undefined || changes.sourceUrl !== undefined) {
       await checkDuplicate(userId, { title: changes.title, sourceUrl: changes.sourceUrl }, current.id);
@@ -150,7 +151,8 @@ function createRecipeService({ repo, images }) {
     // the old photo is no longer used (removed, or replaced by one of another type)
     if (current.imageKey && current.imageKey !== saved.imageKey) await removeImage(current.imageKey, userId);
     logger.info('recipe updated', { event: 'recipe_updated', user: userId, recipe: saved.id, fields: Object.keys(changes) });
-    return view(saved);
+    const out = await view(saved);
+    return photoPrivacy ? { ...out, photoPrivacy } : out;
   }
 
   // F3. List and search (only this user's recipes), 20 per page
@@ -237,15 +239,39 @@ function createRecipeService({ repo, images }) {
       throw badRequest('Upload the photo first (with the upload link), then save its name.');
     }
     const realType = rules.photoTypeOf(head.bytes);
-    const reason = !realType ? 'not_a_photo'
+    let reason = !realType ? 'not_a_photo'
       : realType !== rules.extensionOfKey(key) ? 'type_mismatch'
         : head.size > rules.IMAGE_MAX_BYTES ? 'too_large' : null;
-    if (!reason) return;
+    if (!reason) {
+      try {
+        return await removeHiddenMetadata(userId, key, realType);
+      } catch (error) {
+        if (error.name !== 'PhotoFormatError') throw error;
+        reason = 'broken_photo'; // looks like a photo at the start, but its inside is not well-formed
+      }
+    }
 
     await removeImage(key, userId);
     logger.warn('photo refused after upload', { event: 'image_rejected', user: userId, reason });
     if (reason === 'too_large') throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The photo can be at most 2 MB.');
     throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'This file is not a real JPEG, PNG or WebP photo, so it was deleted.');
+  }
+
+  // Privacy: photos (especially from phones) hide the GPS position where they were taken, plus camera,
+  // date and sometimes the owner's name. The server removes all of it from the stored file itself, so it
+  // is gone for good, also for anyone who later opens a shared link. Only the rotation value is kept.
+  const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+  async function removeHiddenMetadata(userId, key, type) {
+    const original = await images.read(key);
+    if (!original) throw badRequest('Upload the photo first (with the upload link), then save its name.');
+    const clean = stripPhotoMetadata(original, type);
+    if (clean.changed) {
+      await images.put(key, clean.bytes, MIME[type]);
+      logger.info('photo metadata removed', {
+        event: 'photo_metadata_removed', user: userId, removed: clean.removed, hadLocation: clean.hadLocation
+      });
+    }
+    return { metadataRemoved: clean.removed, locationRemoved: clean.hadLocation };
   }
 
   async function removeImage(key, userId) {

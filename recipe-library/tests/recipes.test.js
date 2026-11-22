@@ -26,9 +26,10 @@ const removedImages = [];
 const uploaded = new Map(); // pretend S3: key -> the bytes the browser uploaded
 
 // first bytes of real photo formats, and a web page pretending to be a photo
-const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(64)]);
-const JPEG = Buffer.concat([Buffer.from('ffd8ffe000104a464946', 'hex'), Buffer.alloc(64)]);
-const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from('24000000', 'hex'), Buffer.from('WEBPVP8 '), Buffer.alloc(64)]);
+const photos = require('./photos');
+const PNG = photos.png({ metadata: false });
+const JPEG = photos.jpeg({ metadata: false });
+const WEBP = photos.webp({ metadata: false });
 const HTML = Buffer.from('<html><script>alert(1)</script></html>');
 const ids = {};
 
@@ -81,6 +82,8 @@ before(async () => {
     removedImages.push(key);
     uploaded.delete(key);
   };
+  images.read = async (key) => uploaded.get(key) || null;
+  images.put = async (key, bytes) => { uploaded.set(key, Buffer.from(bytes)); };
   images.head = async (key, n) => (uploaded.has(key) ? { bytes: uploaded.get(key).subarray(0, n), size: uploaded.get(key).length } : null);
   // high limits here; the rate limit itself is tested on its own small app (S14)
   const recipeLibrary = createRecipeLibrary({ repo, images, limits: { maxReads: 10000, maxWrites: 10000 } });

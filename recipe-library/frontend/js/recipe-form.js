@@ -174,7 +174,9 @@ form.addEventListener('submit', async (event) => {
       : await api('/recipes', { method: 'POST', body });
     current = saved;
     saved = await uploadPhoto(saved);
-    window.location.href = `recipe.html?id=${encodeURIComponent(saved.id)}`;
+    // the server removed hidden location data from the photo: tell the user on the next page
+    const cleaned = saved.photoPrivacy && saved.photoPrivacy.locationRemoved ? '&photo=location-removed' : '';
+    window.location.href = `recipe.html?id=${encodeURIComponent(saved.id)}${cleaned}`;
   } catch (error) {
     if (error.status === 409 && error.code === 'VERSION_CONFLICT') {
       show('This recipe was changed in another tab. Reload the page to see the latest version.', 'error');

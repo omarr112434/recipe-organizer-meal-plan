@@ -29,9 +29,10 @@ const images = {
   uploadUrl: async () => '',
   remove: async (key) => { stored.delete(key); },
   head: async (key, n) => (stored.has(key) ? { bytes: stored.get(key).subarray(0, n), size: stored.get(key).length } : null),
-  read: async (key) => stored.get(key) || null
+  read: async (key) => stored.get(key) || null,
+  put: async (key, bytes) => { stored.set(key, Buffer.from(bytes)); }
 };
-const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(32)]);
+const PNG = require('./photos').png({ metadata: false });
 
 const recipeBody = (title) => ({
   title,

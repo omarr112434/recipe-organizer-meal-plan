@@ -62,6 +62,11 @@ function create({ bucket, aws, publicEndpoint, uploadLinkSeconds = 300, viewLink
       }
     },
 
+    // Replace a photo with its cleaned version (same name; the bucket encrypts it by default).
+    async put(key, bytes, contentType) {
+      await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: contentType }));
+    },
+
     async remove(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     }
