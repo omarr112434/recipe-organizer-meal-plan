@@ -4,6 +4,7 @@
 //     rules.js             business rules as small pure functions (limits, ingredients, scaling, photos)
 //     recipeService.js     F1-F6: create, edit, list/search, open + scale, delete (+ meal plans), photos
 //     tagService.js        F7: tags
+//     shareService.js      share links that expire (read-only, no login for the friend)
 //     controllers.js       HTTP -> service calls (user id from the token only)
 //     routes.js            /api/recipes and /api/tags, all behind requireAuth
 //     guards.js            user id format check and per-user rate limit (429)
@@ -21,22 +22,27 @@ const express = need('express');
 const recipesConfig = require('./config');
 const { createRecipeService } = require('./recipeService');
 const { createTagService } = require('./tagService');
-const { recipeController, tagController } = require('./controllers');
-const { recipeRoutes, tagRoutes } = require('./routes');
+const { createShareService } = require('./shareService');
+const { recipeController, tagController, sharedController } = require('./controllers');
+const { recipeRoutes, tagRoutes, sharedRoutes } = require('./routes');
 
 let current = null; // the library the running app uses (read by services/recipeService.js)
 
-function createRecipeLibrary({ repo, images, limits }) {
+function createRecipeLibrary({ repo, images, limits, publicLimits }) {
   const recipes = createRecipeService({ repo, images });
   const tags = createTagService({ repo });
+  const shares = createShareService({ repo, images });
   const library = {
     kind: repo.kind,
     repo,
     recipes,
     tags,
+    shares,
     // each router counts on its own, so a burst of tag edits does not block reading recipes
-    recipeRouter: recipeRoutes(recipeController(recipes), limits),
+    recipeRouter: recipeRoutes(recipeController(recipes, shares), limits),
     tagRouter: tagRoutes(tagController(tags), limits),
+    // /api/shared: opening a share link (no login, rate limited per address)
+    sharedRouter: sharedRoutes(sharedController(shares), publicLimits),
     // the pages (../frontend), served at /recipes/ (nginx forwards /recipes/ to the API, like /auth/)
     pagesRouter: express.static(path.join(__dirname, '..', 'frontend'), {
       dotfiles: 'deny',

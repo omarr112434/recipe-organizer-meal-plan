@@ -14,14 +14,16 @@ function checkUserId(req, res, next) {
   res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Log in first (missing, invalid or expired token).' } });
 }
 
-function rateLimit({ windowMs = 60000, maxReads = 300, maxWrites = 60, maxUsers = 10000 } = {}) {
+// keyOf: who is counted. Logged-in routes count per user; the public share route counts per address.
+function rateLimit({ windowMs = 60000, maxReads = 300, maxWrites = 60, maxUsers = 10000, keyOf = (req) => req.user.id } = {}) {
   const hits = new Map(); // "userId|read|write" -> { count, resetAt }
 
   return function limit(req, res, next) {
     const now = Date.now();
     const kind = req.method === 'GET' ? 'read' : 'write';
     const max = kind === 'read' ? maxReads : maxWrites;
-    const key = `${req.user.id}|${kind}`;
+    const who = keyOf(req);
+    const key = `${who}|${kind}`;
 
     let entry = hits.get(key);
     if (!entry || entry.resetAt <= now) {
@@ -38,7 +40,7 @@ function rateLimit({ windowMs = 60000, maxReads = 300, maxWrites = 60, maxUsers 
     if (entry.count > max) {
       const retryAfter = Math.ceil((entry.resetAt - now) / 1000);
       if (entry.count === max + 1) {
-        logger.warn('rate limited', { event: 'recipe_rate_limited', user: req.user.id, kind });
+        logger.warn('rate limited', { event: 'recipe_rate_limited', who, kind });
       }
       res.set('Retry-After', String(retryAfter));
       return res.status(429).json({ error: { code: 'TOO_MANY_REQUESTS', message: `Too many requests. Try again in ${retryAfter} seconds.` } });

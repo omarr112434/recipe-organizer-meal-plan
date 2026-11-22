@@ -20,7 +20,7 @@ async function main() {
   try {
     await client.query(sql);
     const { rows } = await client.query(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('tags','recipes','recipe_ingredients','recipe_tags') ORDER BY 1"
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('tags','recipes','recipe_ingredients','recipe_tags','recipe_shares') ORDER BY 1"
     );
     console.log(`Recipe Library tables ready: ${rows.map((row) => row.table_name).join(', ')}`);
   } finally {

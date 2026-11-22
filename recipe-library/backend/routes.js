@@ -21,6 +21,9 @@ function recipeRoutes(controller, limits) {
   router.patch('/:id', requireJson, controller.update); //    F2 edit
   router.delete('/:id', controller.remove); //                F5 delete (+ clean the meal plans)
   router.post('/:id/image', requireJson, controller.imageUpload); // F6 photo upload link
+  router.get('/:id/shares', controller.listShares); //                    share links (owner only)
+  router.post('/:id/shares', requireJson, controller.createShare);
+  router.delete('/:id/shares/:shareId', controller.revokeShare);
 
   return router;
 }
@@ -37,4 +40,14 @@ function tagRoutes(controller, limits) {
   return router;
 }
 
-module.exports = { recipeRoutes, tagRoutes };
+// Mounted at /api/shared: the ONLY route of this service without a login (share links).
+// POST, not GET: the code goes in the body, so it never appears in an address, a log or a Referer.
+// Rate limit per network address, so nobody can try codes quickly (429).
+function sharedRoutes(controller, publicLimits = {}) {
+  const router = express.Router();
+  router.use(rateLimit({ maxReads: 60, maxWrites: 30, ...publicLimits, keyOf: (req) => `ip:${req.ip || 'unknown'}` }));
+  router.post('/open', requireJson, controller.open);
+  return router;
+}
+
+module.exports = { recipeRoutes, tagRoutes, sharedRoutes };

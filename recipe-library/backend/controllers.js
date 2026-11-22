@@ -1,6 +1,6 @@
 // Turns HTTP requests into service calls. The user is ALWAYS req.user.id (from the login token),
 // never an id the browser sends.
-function recipeController(service) {
+function recipeController(service, shares) {
   return {
     async list(req, res) {
       const result = await service.listRecipes(req.user.id, req.query);
@@ -30,6 +30,30 @@ function recipeController(service) {
 
     async imageUpload(req, res) {
       res.status(201).json(await service.createImageUpload(req.user.id, req.params.id, req.body));
+    },
+
+    // share links of one recipe (owner only)
+    async createShare(req, res) {
+      res.status(201).json(await shares.createShare(req.user.id, req.params.id, req.body));
+    },
+
+    async listShares(req, res) {
+      res.status(200).json(await shares.listShares(req.user.id, req.params.id));
+    },
+
+    async revokeShare(req, res) {
+      await shares.revokeShare(req.user.id, req.params.id, req.params.shareId);
+      res.status(204).end();
+    }
+  };
+}
+
+// The public side of a share link: no login, the code in the body.
+function sharedController(shares) {
+  return {
+    async open(req, res) {
+      res.set('Referrer-Policy', 'no-referrer');
+      res.status(200).json(await shares.openShared(req.body));
     }
   };
 }
@@ -55,4 +79,4 @@ function tagController(service) {
   };
 }
 
-module.exports = { recipeController, tagController };
+module.exports = { recipeController, tagController, sharedController };

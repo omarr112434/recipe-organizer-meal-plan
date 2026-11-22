@@ -351,6 +351,29 @@ function imageKeyFor(userId, recipeId, extension) {
   return `recipes/${userId}/${recipeId}.${extension}`;
 }
 
+// ---------- share links ----------
+
+const SHARE_MAX_HOURS = 7 * 24; // same limit as the database CHECK
+const SHARES_PER_RECIPE = 5; //    active links per recipe (also a database trigger)
+const SHARE_CODE = /^[A-Za-z0-9_-]{43}$/; // 32 random bytes in base64url
+
+// POST /api/recipes/{id}/shares body: { hours } from 1 to 168 (7 days)
+function shareRequest(body) {
+  requireObject(body);
+  onlyFields(body, ['hours']);
+  if (!Number.isInteger(body.hours) || body.hours < 1 || body.hours > SHARE_MAX_HOURS) {
+    throw badRequest(`hours must be a whole number from 1 to ${SHARE_MAX_HOURS} (7 days).`);
+  }
+  return { hours: body.hours };
+}
+
+// POST /api/shared/open body: { code }. Anything that is not exactly a code we could have made -> null.
+function shareCode(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+  if (Object.keys(body).length !== 1 || typeof body.code !== 'string') return null;
+  return SHARE_CODE.test(body.code) ? body.code : null;
+}
+
 // The real type of a file, from its first bytes ("magic number"), whatever the browser claimed:
 //   JPEG  FF D8 FF            PNG  89 50 4E 47 0D 0A 1A 0A            WebP  "RIFF" ???? "WEBP"
 // Returns 'jpg', 'png', 'webp' or null (not a photo we accept).
@@ -388,5 +411,9 @@ module.exports = {
   isImageKeyFor,
   PHOTO_HEAD_BYTES,
   photoTypeOf,
+  SHARE_MAX_HOURS,
+  SHARES_PER_RECIPE,
+  shareRequest,
+  shareCode,
   extensionOfKey
 };

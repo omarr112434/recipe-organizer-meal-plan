@@ -53,7 +53,8 @@ const toTag = (row) => ({ id: row.id, name: row.name, createdAt: new Date(row.cr
 const LIMIT_MESSAGES = {
   tags_per_user_limit: 'You can have at most 30 tags. Delete one first.',
   recipes_per_user_limit: 'Your library is full (500 recipes). Delete a recipe first.',
-  tags_per_recipe_limit: 'A recipe can have at most 10 tags.'
+  tags_per_recipe_limit: 'A recipe can have at most 10 tags.',
+  shares_per_recipe_limit: 'A recipe can have at most 5 active share links. Stop one first.'
 };
 
 const unavailable = () => new AppError(503, 'SERVICE_UNAVAILABLE', 'The recipe database is busy or unreachable. Please try again in a moment.');
@@ -323,6 +324,65 @@ function create({ databaseUrl, pool: givenPool } = {}) {
       return asUser(userId, async (db) => {
         const { rows } = await db.query('DELETE FROM recipes WHERE user_id = $1 AND id = $2 RETURNING id, image_key', [userId, id]);
         return rows.length > 0 ? { id: rows[0].id, imageKey: rows[0].image_key } : null;
+      });
+    },
+
+    // ---------- share links ----------
+    // The dates come from the database clock (now()), so they always pass its 7-day CHECK.
+    createShare({ id, userId, recipeId, tokenHash, hours }) {
+      return asUser(userId, async (db) => {
+        const { rows } = await db.query(
+          `INSERT INTO recipe_shares (id, recipe_id, user_id, token_hash, created_at, expires_at)
+           VALUES ($1, $2, $3, $4, now(), now() + make_interval(hours => $5))
+           RETURNING id, created_at, expires_at`,
+          [id, recipeId, userId, tokenHash, hours]
+        );
+        return { id: rows[0].id, createdAt: new Date(rows[0].created_at).toISOString(), expiresAt: new Date(rows[0].expires_at).toISOString() };
+      });
+    },
+
+    // Active links only (not revoked, not expired). Never returns the hash.
+    listShares(userId, recipeId) {
+      return asUser(userId, async (db) => {
+        const { rows } = await db.query(
+          `SELECT id, created_at, expires_at, view_count FROM recipe_shares
+           WHERE user_id = $1 AND recipe_id = $2 AND revoked_at IS NULL AND expires_at > now()
+           ORDER BY created_at, id`,
+          [userId, recipeId]
+        );
+        return rows.map((row) => ({
+          id: row.id,
+          createdAt: new Date(row.created_at).toISOString(),
+          expiresAt: new Date(row.expires_at).toISOString(),
+          viewCount: row.view_count
+        }));
+      });
+    },
+
+    revokeShare(userId, recipeId, shareId) {
+      return asUser(userId, async (db) => {
+        const { rowCount } = await db.query(
+          `UPDATE recipe_shares SET revoked_at = now()
+           WHERE user_id = $1 AND recipe_id = $2 AND id = $3 AND revoked_at IS NULL AND expires_at > now()`,
+          [userId, recipeId, shareId]
+        );
+        return rowCount > 0;
+      });
+    },
+
+    // No login here: no user is set, so Row-Level Security shows nothing, and the recipe can ONLY
+    // be reached through the narrow open_shared_recipe() function (see db/001_recipes.sql).
+    openShare(tokenHash) {
+      return asUser('', async (db) => {
+        const { rows } = await db.query('SELECT open_shared_recipe($1) AS recipe', [tokenHash]);
+        const recipe = rows[0].recipe;
+        if (!recipe) return null;
+        return {
+          ...recipe,
+          ingredients: recipe.ingredients.map((item) => ({ ...item, quantity: item.quantity === null ? null : Number(item.quantity) })),
+          expiresAt: new Date(recipe.expiresAt).toISOString(),
+          updatedAt: new Date(recipe.updatedAt).toISOString()
+        };
       });
     },
 

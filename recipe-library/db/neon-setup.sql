@@ -38,3 +38,8 @@ GRANT UPDATE (title, steps, notes, servings, image_key, source_url, updated_at, 
 GRANT UPDATE (name) ON tags TO recipes_app;
 REVOKE UPDATE ON recipe_ingredients, recipe_tags FROM recipes_app;   -- these are replaced, never edited
 GRANT EXECUTE ON FUNCTION app_user_id(), recipe_steps_valid(jsonb) TO recipes_app;
+-- share links: make, list and delete links; the only change allowed is "revoke"; opening a link
+-- (no login) goes only through open_shared_recipe(), never by reading the table
+GRANT SELECT, INSERT, DELETE ON recipe_shares TO recipes_app;
+GRANT UPDATE (revoked_at) ON recipe_shares TO recipes_app;
+GRANT EXECUTE ON FUNCTION open_shared_recipe(text) TO recipes_app;

@@ -10,6 +10,9 @@ const copy = (value) => (value ? structuredClone(value) : null);
 function create() {
   const recipes = new Map(); // id -> recipe (with userId)
   const tags = new Map(); // id -> tag (with userId)
+  const shares = new Map(); // id -> share link (with userId, recipeId, tokenHash)
+  const HOUR = 60 * 60 * 1000;
+  const isActive = (share, now = Date.now()) => !share.revokedAt && Date.parse(share.expiresAt) > now;
 
   const tagsOf = (userId) => [...tags.values()].filter((tag) => tag.userId === userId);
   const recipesOf = (userId) => [...recipes.values()].filter((recipe) => recipe.userId === userId);
@@ -140,7 +143,53 @@ function create() {
       const recipe = recipes.get(id);
       if (!recipe || recipe.userId !== userId) return null;
       recipes.delete(id);
+      for (const [shareId, share] of shares) if (share.recipeId === id) shares.delete(shareId); // like ON DELETE CASCADE
       return copy(recipe);
+    },
+
+    // ---------- share links (same rules as the table, trigger and function in Postgres) ----------
+    async createShare({ id, userId, recipeId, tokenHash, hours }) {
+      const recipe = recipes.get(recipeId);
+      if (!recipe || recipe.userId !== userId) throw badRequest('Recipe not found.');
+      const active = [...shares.values()].filter((share) => share.recipeId === recipeId && isActive(share));
+      if (active.length >= 5) throw badRequest('A recipe can have at most 5 active share links. Stop one first.');
+      const now = Date.now();
+      const share = { id, userId, recipeId, tokenHash, createdAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + hours * HOUR).toISOString(), revokedAt: null, viewCount: 0 };
+      shares.set(id, share);
+      return { id, createdAt: share.createdAt, expiresAt: share.expiresAt };
+    },
+
+    async listShares(userId, recipeId) {
+      return [...shares.values()]
+        .filter((share) => share.userId === userId && share.recipeId === recipeId && isActive(share))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+        .map(({ id, createdAt, expiresAt, viewCount }) => ({ id, createdAt, expiresAt, viewCount }));
+    },
+
+    async revokeShare(userId, recipeId, shareId) {
+      const share = shares.get(shareId);
+      if (!share || share.userId !== userId || share.recipeId !== recipeId || !isActive(share)) return false;
+      share.revokedAt = new Date().toISOString();
+      return true;
+    },
+
+    async openShare(tokenHash) {
+      const share = [...shares.values()].find((item) => item.tokenHash === tokenHash && isActive(item));
+      const recipe = share && recipes.get(share.recipeId);
+      if (!recipe || recipe.userId !== share.userId) return null;
+      share.viewCount += 1;
+      return {
+        title: recipe.title, servings: recipe.servings, steps: copy(recipe.steps), notes: recipe.notes,
+        imageKey: recipe.imageKey || null, updatedAt: recipe.updatedAt, expiresAt: share.expiresAt,
+        ingredients: recipe.ingredients.map(({ name, quantity, unit }) => ({ name, quantity, unit }))
+      };
+    },
+
+    // tests only: pretend time passed for one link
+    expireShareForTests(shareId) {
+      const share = shares.get(shareId);
+      if (share) share.expiresAt = new Date(Date.now() - 1000).toISOString();
     },
 
     async close() {}
