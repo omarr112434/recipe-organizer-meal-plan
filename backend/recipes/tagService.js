@@ -30,9 +30,9 @@ function createTagService({ repo }) {
 
   async function renameTag(userId, tagId, body) {
     if (!isId(tagId)) throw tagNotFound();
-    const { name, nameLower } = rules.tagBody(body);
+    const { name } = rules.tagBody(body);
     try {
-      const tag = await repo.renameTag(userId, tagId.toLowerCase(), name, nameLower);
+      const tag = await repo.renameTag(userId, tagId.toLowerCase(), name);
       if (!tag) throw tagNotFound();
       return tag;
     } catch (error) {

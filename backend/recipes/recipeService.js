@@ -119,11 +119,8 @@ function createRecipeService({ repo, images }) {
       throw conflict('VERSION_CONFLICT', 'Changed elsewhere, please reload.');
     }
     if (changes.tagIds) await checkTags(userId, changes.tagIds);
-    if (changes.titleLower !== undefined || changes.sourceUrl !== undefined) {
-      await checkDuplicate(userId, {
-        titleLower: changes.titleLower,
-        sourceUrl: changes.sourceUrl
-      }, current.id);
+    if (changes.title !== undefined || changes.sourceUrl !== undefined) {
+      await checkDuplicate(userId, { title: changes.title, sourceUrl: changes.sourceUrl }, current.id);
     }
 
     const next = {

@@ -35,6 +35,19 @@ const CREATE_FIELDS = ['title', 'steps', 'notes', 'servings', 'ingredients', 'ta
 const UPDATE_FIELDS = [...CREATE_FIELDS, 'imageKey', 'version'];
 const INGREDIENT_FIELDS = ['ingredientId', 'name', 'quantity', 'unit'];
 
+// Text that is not valid Unicode (a lone half of an emoji) would be changed by the database: refuse it.
+const BROKEN_UNICODE = { test: (text) => !text.isWellFormed() }; // String.isWellFormed: no lone surrogates
+
+function hasBrokenUnicode(value, depth = 0) {
+  if (depth > 5) return true; // recipes are never nested deeper than this
+  if (typeof value === 'string') return BROKEN_UNICODE.test(value);
+  if (Array.isArray(value)) return value.some((item) => hasBrokenUnicode(item, depth + 1));
+  if (value && typeof value === 'object') {
+    return Object.entries(value).some(([key, item]) => BROKEN_UNICODE.test(key) || hasBrokenUnicode(item, depth + 1));
+  }
+  return false;
+}
+
 const has = (body, key) => Object.prototype.hasOwnProperty.call(body, key);
 
 // Unknown fields are refused, so nobody can set userId, id, createdAt... themselves.
@@ -45,6 +58,9 @@ function onlyFields(body, allowed, what = 'request') {
   }
 }
 
+// Length in characters as Postgres counts them (an emoji is 1, not 2), so the database CHECKs agree.
+const chars = (text) => [...text].length;
+
 function oneLine(value) {
   return value.trim().replace(/\s+/g, ' ');
 }
@@ -54,7 +70,7 @@ function oneLine(value) {
 function title(value) {
   if (typeof value !== 'string') throw badRequest('title is required and must be text.');
   const clean = oneLine(value);
-  if (clean.length < LIMITS.titleMin || clean.length > LIMITS.titleMax) {
+  if (chars(clean) < LIMITS.titleMin || chars(clean) > LIMITS.titleMax) {
     throw badRequest(`title must be between ${LIMITS.titleMin} and ${LIMITS.titleMax} characters.`);
   }
   if (ONE_LINE_CONTROL.test(clean)) throw badRequest('title contains characters that are not allowed.');
@@ -69,7 +85,7 @@ function steps(value) {
   return value.map((step, index) => {
     if (typeof step !== 'string') throw badRequest(`step ${index + 1} must be text.`);
     const clean = step.trim();
-    if (clean.length === 0 || clean.length > LIMITS.stepMax) {
+    if (chars(clean) === 0 || chars(clean) > LIMITS.stepMax) {
       throw badRequest(`step ${index + 1} must be between 1 and ${LIMITS.stepMax} characters.`);
     }
     if (CONTROL_CHARS.test(clean)) throw badRequest(`step ${index + 1} contains characters that are not allowed.`);
@@ -81,7 +97,7 @@ function notes(value) {
   if (value === null || value === undefined) return '';
   if (typeof value !== 'string') throw badRequest('notes must be text.');
   const clean = value.trim();
-  if (clean.length > LIMITS.notesMax) throw badRequest(`notes can be at most ${LIMITS.notesMax} characters.`);
+  if (chars(clean) > LIMITS.notesMax) throw badRequest(`notes can be at most ${LIMITS.notesMax} characters.`);
   if (CONTROL_CHARS.test(clean)) throw badRequest('notes contain characters that are not allowed.');
   return clean;
 }
@@ -197,6 +213,7 @@ function version(value) {
 
 function requireObject(body) {
   validation.requireObject(body);
+  if (hasBrokenUnicode(body)) throw badRequest('The request contains text that is not valid Unicode, or is nested too deeply.');
 }
 
 // POST /api/recipes body -> clean recipe fields (F1)
@@ -244,7 +261,7 @@ function recipeChanges(body) {
 function tagName(value) {
   if (typeof value !== 'string') throw badRequest('name is required and must be text.');
   const clean = oneLine(value);
-  if (clean.length < 1 || clean.length > LIMITS.tagNameMax) {
+  if (chars(clean) < 1 || chars(clean) > LIMITS.tagNameMax) {
     throw badRequest(`Tag name must be between 1 and ${LIMITS.tagNameMax} characters.`);
   }
   if (!TAG_NAME.test(clean)) throw badRequest('Tag name can only contain letters, numbers and spaces.');
@@ -263,8 +280,9 @@ function tagBody(body) {
 function searchText(value, field) {
   if (value === undefined) return '';
   if (typeof value !== 'string') throw badRequest(`${field} must be text.`);
+  if (ONE_LINE_CONTROL.test(value) || BROKEN_UNICODE.test(value)) throw badRequest(`${field} contains characters that are not allowed.`);
   const clean = oneLine(value);
-  if (clean.length > LIMITS.searchMax) throw badRequest(`${field} can be at most ${LIMITS.searchMax} characters.`);
+  if (chars(clean) > LIMITS.searchMax) throw badRequest(`${field} can be at most ${LIMITS.searchMax} characters.`);
   return clean.toLowerCase();
 }
 

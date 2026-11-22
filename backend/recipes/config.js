@@ -1,18 +1,23 @@
-// Recipe Library settings. All come from environment variables (backend/.env locally),
-// so no database password, bucket or key is ever in the code.
+// Recipe Library settings. All come from environment variables (backend/.env locally, the Lambda's
+// settings on Floci), so no database password, bucket or key is ever in the code.
 const config = require('../config'); // loads backend/.env
 
 const env = process.env;
 
 module.exports = {
   // Neon connection string for the least-privilege user recipes_app (see db/neon-setup.sql).
-  // Neon requires TLS: keep ?sslmode=verify-full (or require) at the end.
+  // Neon requires TLS: keep ?sslmode=verify-full at the end.
   databaseUrl: env.RECIPES_DATABASE_URL || '',
+  // On the Lambda: the NAME of the Secrets Manager secret that holds the connection string (secrets.js)
+  databaseUrlSecretId: env.RECIPES_DATABASE_URL_SECRET_ID || '',
   // Only for `npm run db:recipes` (creating the tables): the owner's connection string.
   adminDatabaseUrl: env.RECIPES_ADMIN_DATABASE_URL || '',
 
   // Private S3 bucket for recipe photos (Floci locally).
   imagesBucket: env.RECIPE_IMAGES_BUCKET || 'team07-recipe-images',
+  // The address the BROWSER reaches S3 on, used in presigned links. Inside Docker the API talks to
+  // Floci as http://floci:4566, which the browser can't open, so links are signed for localhost.
+  imagesPublicEndpoint: env.RECIPE_IMAGES_PUBLIC_ENDPOINT || config.aws.endpoint,
   uploadLinkSeconds: 5 * 60,
   viewLinkSeconds: 10 * 60,
 

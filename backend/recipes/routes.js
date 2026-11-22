@@ -1,11 +1,18 @@
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const requireJson = require('../middleware/requireJson');
+const { checkUserId, rateLimit } = require('./guards');
 
-// Mounted at /api/recipes. Every route needs a valid login token (401 otherwise).
-function recipeRoutes(controller) {
+// Every route: valid login token (401) -> plain user id (401) -> per-user rate limit (429).
+function guarded(limits) {
   const router = express.Router();
-  router.use(requireAuth);
+  router.use(requireAuth, checkUserId, rateLimit(limits));
+  return router;
+}
+
+// Mounted at /api/recipes.
+function recipeRoutes(controller, limits) {
+  const router = guarded(limits);
 
   router.get('/', controller.list); //                       F3 list and search
   router.post('/', requireJson, controller.create); //        F1 create
@@ -18,9 +25,8 @@ function recipeRoutes(controller) {
 }
 
 // Mounted at /api/tags (F7).
-function tagRoutes(controller) {
-  const router = express.Router();
-  router.use(requireAuth);
+function tagRoutes(controller, limits) {
+  const router = guarded(limits);
 
   router.get('/', controller.list);
   router.post('/', requireJson, controller.create);

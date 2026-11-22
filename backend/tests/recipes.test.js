@@ -6,7 +6,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
-const { tokenFor, call } = require('./helpers');
+const { tokenFor, call, secret } = require('./helpers');
+const jwt = require('jsonwebtoken');
 const { createApp } = require('../app');
 const memoryStore = require('../storage/memoryStore');
 const libraryRecipes = require('../integrations/libraryRecipes');
@@ -57,7 +58,8 @@ before(async () => {
   images.remove = async (key) => {
     removedImages.push(key);
   };
-  const recipeLibrary = createRecipeLibrary({ repo, images });
+  // high limits here; the rate limit itself is tested on its own small app (S14)
+  const recipeLibrary = createRecipeLibrary({ repo, images, limits: { maxReads: 10000, maxWrites: 10000 } });
   const store = memoryStore.create();
   const app = createApp({ store, recipes: libraryRecipes.create(), recipeLibrary });
   const server = app.listen(0, '127.0.0.1');
@@ -368,4 +370,165 @@ test('S06 a title like <script>alert(1)</script> is saved as plain text (pages u
   assert.equal(result.body.title, title);
   assert.match(result.headers.get('content-type'), /application\/json/);
   assert.equal(result.headers.get('x-content-type-options'), 'nosniff');
+});
+
+// ---------- attacks: nothing may break a query, leak an error or reach another user ----------
+
+const INJECTIONS = [
+  "' OR '1'='1",
+  "'; DROP TABLE recipes; --",
+  '1); DELETE FROM tags; --',
+  '%_%',
+  "\\' UNION SELECT user_id, title FROM recipes --",
+  '$1',
+  bobId
+];
+
+test('S07 SQL injection strings in search only find matching text (no error, no other users)', async () => {
+  for (const text of INJECTIONS) {
+    for (const param of ['q', 'tag', 'ingredient']) {
+      const result = await req('GET', `/api/recipes?${param}=${encodeURIComponent(text)}`, { token: alice });
+      assert.equal(result.status, 200, `${param}=${text}: ${JSON.stringify(result.body)}`);
+      assert.deepEqual(result.body, [], `${param}=${text}`);
+    }
+  }
+  const all = await req('GET', '/api/recipes', { token: alice });
+  assert.ok(all.body.length >= 2, 'nothing was deleted');
+});
+
+test('S08 SQL injection strings are stored as plain text, never run', async () => {
+  const title = "Soup'); DROP TABLE recipes; --";
+  const created = await req('POST', '/api/recipes', {
+    token: alice,
+    body: {
+      ...soup(),
+      title,
+      notes: "' OR 1=1 --",
+      steps: ["'; DELETE FROM tags; --"],
+      ingredients: [{ name: "Salt' OR '1'='1", quantity: 1, unit: 'tsp' }]
+    }
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const back = await req('GET', `/api/recipes/${created.body.id}`, { token: alice });
+  assert.equal(back.body.title, title);
+  assert.equal(back.body.steps[0], "'; DELETE FROM tags; --");
+  const tags = await req('GET', '/api/tags', { token: alice });
+  assert.equal(tags.status, 200);
+  assert.ok(tags.body.length > 0, 'tags are still there');
+});
+
+test('S09 bad ids and ids built to break the query -> 404, never 500', async () => {
+  const bad = ["1' OR '1'='1", '00000000-0000-0000-0000-000000000000', `${ids.chicken}'--`, 'x'.repeat(3000), '%00', '..%2F..%2Fetc'];
+  for (const id of bad) {
+    for (const method of ['GET', 'DELETE']) {
+      const result = await req(method, `/api/recipes/${encodeURIComponent(id)}`, { token: alice });
+      assert.equal(result.status, 404, `${method} ${id.slice(0, 40)}: ${result.status}`);
+    }
+    const tag = await req('DELETE', `/api/tags/${encodeURIComponent(id)}`, { token: alice });
+    assert.equal(tag.status, 404);
+  }
+});
+
+test('S10 text that would make Postgres fail (NUL byte, broken Unicode, control characters) -> 400', async () => {
+  const bodies = [
+    { ...soup(), title: 'Soup\u0000' },
+    { ...soup(), title: 'Bad \ud800 half' },
+    { ...soup(), title: 'Ring\u0007bell' },
+    { ...soup(), steps: ['stir\u0000'] },
+    { ...soup(), notes: 'x\u0000' },
+    { ...soup(), ingredients: [{ name: 'Salt\u0000', quantity: 1, unit: '' }] },
+    { ...soup(), ingredients: [{ name: 'Salt', quantity: 1e308, unit: '' }] },
+    { ...soup(), ingredients: [{ name: 'Salt', quantity: 1, unit: 'g\u0000' }] },
+    { ...soup(), servings: 1e10 },
+    { ...soup(), tagIds: ["' OR 1=1 --"] },
+    { ...soup(), sourceUrl: 'https://exa\u0000mple.com' }
+  ];
+  for (const body of bodies) {
+    const result = await req('POST', '/api/recipes', { token: alice, body });
+    assert.equal(result.status, 400, `${JSON.stringify(body).slice(0, 80)} -> ${JSON.stringify(result.body)}`);
+  }
+  for (const query of ['q=%00', 'q=%ED%A0%80', 'page=99999999999999999999', 'page=-1', 'q=a&q=b', 'tag[x]=1']) {
+    const result = await req('GET', `/api/recipes?${query}`, { token: alice });
+    assert.ok([200, 400].includes(result.status), `${query} -> ${result.status}`);
+  }
+  expectError(await req('GET', `/api/recipes/${ids.chicken}?servings=1e1`, { token: alice }), 400);
+});
+
+test('S11 "__proto__" and nested junk are refused, not merged', async () => {
+  const raw = JSON.stringify({ ...soup(), title: 'Proto' }).replace(/}$/, ',"__proto__":{"admin":true}}');
+  expectError(await req('POST', '/api/recipes', { token: alice, raw }), 400);
+  const deep = { ...soup(), title: 'Deep', ingredients: [{ name: 'Salt', quantity: 1, unit: '', x: [[[[[[[1]]]]]]] }] };
+  expectError(await req('POST', '/api/recipes', { token: alice, body: deep }), 400);
+});
+
+test('S12 forged tokens and user ids that are not plain ids -> 401', async () => {
+  for (const sub of ['../../admin', 'alice/bob', 'a b', "x' OR '1'='1"]) {
+    const token = jwt.sign({ role: 'user' }, secret, { subject: sub, expiresIn: '1h', algorithm: 'HS256' });
+    expectError(await req('GET', '/api/recipes', { token }), 401, 'UNAUTHORIZED');
+  }
+  const forged = jwt.sign({ role: 'user' }, 'wrong-secret-wrong-secret-wrong-secret', { subject: aliceId, expiresIn: '1h', algorithm: 'HS256' });
+  expectError(await req('GET', '/api/recipes', { token: forged }), 401);
+  const header = Buffer.from('{"alg":"none"}').toString('base64url');
+  const claims = Buffer.from(JSON.stringify({ sub: aliceId, role: 'user', exp: 9999999999 })).toString('base64url');
+  expectError(await req('GET', '/api/recipes', { token: `${header}.${claims}.` }), 401);
+  const expired = tokenFor(aliceId, 'user', { expiresIn: -10 });
+  expectError(await req('GET', '/api/recipes', { token: expired }), 401);
+});
+
+test('S13 three creates with the same title at the same moment: one 201, two 409 (no 500)', async () => {
+  const results = await Promise.all([1, 2, 3].map(() => req('POST', '/api/recipes', { token: alice, body: { ...soup(), title: 'Race soup' } })));
+  const statuses = results.map((result) => result.status).sort();
+  assert.deepEqual(statuses, [201, 409, 409], JSON.stringify(results.map((result) => result.body)));
+});
+
+test('S14 a flood of requests from one user -> 429 with Retry-After; other users are not affected', async () => {
+  const fakeImages = { viewUrl: async () => null, uploadUrl: async () => '', remove: async () => {} };
+  const library = createRecipeLibrary({
+    repo: require('../recipes/repository/memory').create(),
+    images: fakeImages,
+    limits: { maxReads: 5, maxWrites: 2 }
+  });
+  const app = createApp({ store: memoryStore.create(), recipes: libraryRecipes.create(), recipeLibrary: library });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const statuses = [];
+    for (let i = 0; i < 7; i += 1) statuses.push((await call(base, 'GET', '/api/recipes', { token: alice })).status);
+    assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429, 429]);
+    const blocked = await call(base, 'GET', '/api/recipes', { token: alice });
+    assert.equal(blocked.body.error.code, 'TOO_MANY_REQUESTS');
+    assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+    assert.equal((await call(base, 'GET', '/api/tags', { token: alice })).status, 200, 'tags are counted on their own');
+    assert.equal((await call(base, 'GET', '/api/recipes', { token: bob })).status, 200, 'Bob is not blocked');
+    const writes = [];
+    for (let i = 0; i < 3; i += 1) writes.push((await call(base, 'POST', '/api/tags', { token: bob, body: { name: `T${i}` } })).status);
+    assert.deepEqual(writes, [201, 201, 429]);
+  } finally {
+    server.close();
+  }
+});
+
+test('S15 database errors are turned into safe answers (nothing from Postgres is sent back)', () => {
+  const { translate } = require('../recipes/repository/postgres');
+  const cases = [
+    [{ code: '23505', constraint: 'recipes_unique_title' }, 'ALREADY_EXISTS'],
+    [{ code: '23503' }, 400],
+    [{ code: '23514', constraint: 'tags_per_user_limit' }, 400],
+    [{ code: '22P02', message: 'invalid input syntax for type uuid: "secret"' }, 400],
+    [{ code: '22021', message: 'invalid byte sequence' }, 400],
+    [{ code: '57014', message: 'canceling statement due to statement timeout' }, 503],
+    [{ code: '53300', message: 'too many connections' }, 503],
+    [{ code: 'ECONNREFUSED' }, 503],
+    [{ message: 'timeout exceeded when trying to connect' }, 503]
+  ];
+  for (const [error, expected] of cases) {
+    const out = translate(Object.assign(new Error(error.message || 'db'), error));
+    if (expected === 'ALREADY_EXISTS') {
+      assert.equal(out.code, 'ALREADY_EXISTS');
+    } else {
+      assert.equal(out.status, expected, JSON.stringify(error));
+      assert.doesNotMatch(out.message, /secret|syntax|byte|statement|connections/);
+    }
+  }
 });
