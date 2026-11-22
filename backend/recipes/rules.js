@@ -1,0 +1,354 @@
+// Recipe Library business rules as small pure functions (easy to unit test).
+// Every check runs on the server: the browser's checks are only for convenience.
+const { AppError, badRequest } = require('../services/errors');
+const validation = require('../services/validation');
+
+const LIMITS = {
+  titleMin: 3,
+  titleMax: 100,
+  stepsMin: 1,
+  stepsMax: 30,
+  stepMax: 500,
+  notesMax: 1000,
+  servingsMin: 1,
+  servingsMax: 20,
+  ingredientsMin: 1,
+  ingredientsMax: 40,
+  tagsPerRecipe: 10,
+  tagsPerUser: 30,
+  tagNameMax: 30,
+  sourceUrlMax: 500,
+  searchMax: 50,
+  pageSize: 20,
+  pageMax: 1000
+};
+
+const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/; // newline and tab are fine in long text
+const ONE_LINE_CONTROL = /[\u0000-\u001f\u007f]/;
+const INGREDIENT_ID = /^ing-[a-z0-9]+(-[a-z0-9]+)*$/;
+const TAG_NAME = /^[\p{L}\p{N} ]+$/u;
+
+const CREATE_FIELDS = ['title', 'steps', 'notes', 'servings', 'ingredients', 'tagIds', 'sourceUrl'];
+const UPDATE_FIELDS = [...CREATE_FIELDS, 'imageKey', 'version'];
+const INGREDIENT_FIELDS = ['ingredientId', 'name', 'quantity', 'unit'];
+
+const has = (body, key) => Object.prototype.hasOwnProperty.call(body, key);
+
+// Unknown fields are refused, so nobody can set userId, id, createdAt... themselves.
+function onlyFields(body, allowed, what = 'request') {
+  const extra = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (extra.length > 0) {
+    throw badRequest(`Unknown field(s) in ${what}: ${extra.join(', ')}. The server sets ids and dates itself.`);
+  }
+}
+
+function oneLine(value) {
+  return value.trim().replace(/\s+/g, ' ');
+}
+
+// Titles are stored exactly as typed (even "<script>"): the pages show them with textContent,
+// so they are always plain text. Only invisible control characters are refused.
+function title(value) {
+  if (typeof value !== 'string') throw badRequest('title is required and must be text.');
+  const clean = oneLine(value);
+  if (clean.length < LIMITS.titleMin || clean.length > LIMITS.titleMax) {
+    throw badRequest(`title must be between ${LIMITS.titleMin} and ${LIMITS.titleMax} characters.`);
+  }
+  if (ONE_LINE_CONTROL.test(clean)) throw badRequest('title contains characters that are not allowed.');
+  return clean;
+}
+
+function steps(value) {
+  if (!Array.isArray(value)) throw badRequest('steps must be a list of text.');
+  if (value.length < LIMITS.stepsMin || value.length > LIMITS.stepsMax) {
+    throw badRequest(`A recipe needs ${LIMITS.stepsMin} to ${LIMITS.stepsMax} steps.`);
+  }
+  return value.map((step, index) => {
+    if (typeof step !== 'string') throw badRequest(`step ${index + 1} must be text.`);
+    const clean = step.trim();
+    if (clean.length === 0 || clean.length > LIMITS.stepMax) {
+      throw badRequest(`step ${index + 1} must be between 1 and ${LIMITS.stepMax} characters.`);
+    }
+    if (CONTROL_CHARS.test(clean)) throw badRequest(`step ${index + 1} contains characters that are not allowed.`);
+    return clean;
+  });
+}
+
+function notes(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'string') throw badRequest('notes must be text.');
+  const clean = value.trim();
+  if (clean.length > LIMITS.notesMax) throw badRequest(`notes can be at most ${LIMITS.notesMax} characters.`);
+  if (CONTROL_CHARS.test(clean)) throw badRequest('notes contain characters that are not allowed.');
+  return clean;
+}
+
+function servings(value, field = 'servings') {
+  if (!Number.isInteger(value) || value < LIMITS.servingsMin || value > LIMITS.servingsMax) {
+    throw badRequest(`${field} must be a whole number from ${LIMITS.servingsMin} to ${LIMITS.servingsMax}.`);
+  }
+  return value;
+}
+
+// Very small English singular, so "Onions" and "onion" get the same id.
+function singular(word) {
+  if (word.length > 4 && word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+  if (word.length > 4 && /(ches|shes|sses|xes|oes)$/.test(word)) return word.slice(0, -2);
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+  return word;
+}
+
+// Used when the user typed the ingredient by hand (no id from the ingredient dictionary yet).
+function ingredientIdFromName(name) {
+  const words = name.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  if (words.length === 0) return null;
+  words[words.length - 1] = singular(words[words.length - 1]);
+  return `ing-${words.join('-')}`.slice(0, 64);
+}
+
+function ingredient(value, index) {
+  const where = `ingredient ${index + 1}`;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw badRequest(`${where} must look like { "ingredientId", "name", "quantity", "unit" }.`);
+  }
+  onlyFields(value, INGREDIENT_FIELDS, where);
+
+  let name;
+  try {
+    name = validation.itemName(value.name);
+  } catch (error) {
+    throw badRequest(`${where}: ${error.message}`);
+  }
+
+  let ingredientId;
+  if (has(value, 'ingredientId') && value.ingredientId !== null && value.ingredientId !== '') {
+    if (typeof value.ingredientId !== 'string' || value.ingredientId.length > 64 || !INGREDIENT_ID.test(value.ingredientId)) {
+      throw badRequest(`${where}: ingredientId must look like "ing-onion".`);
+    }
+    ingredientId = value.ingredientId;
+  } else {
+    ingredientId = ingredientIdFromName(name);
+    if (!ingredientId) throw badRequest(`${where}: name must contain letters or numbers.`);
+  }
+
+  if (!has(value, 'quantity')) throw badRequest(`${where}: quantity is required (a number, or null for "to taste").`);
+  let quantity;
+  let unit;
+  try {
+    quantity = validation.quantity(value.quantity);
+    unit = validation.unit(has(value, 'unit') ? value.unit : '');
+  } catch (error) {
+    throw badRequest(`${where}: ${error.message}`);
+  }
+  if (unit === 'pieces') unit = 'piece';
+
+  return { ingredientId, name, quantity, unit };
+}
+
+function ingredients(value) {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw badRequest('A recipe needs at least one ingredient (amount, unit and name).');
+  }
+  if (value.length > LIMITS.ingredientsMax) {
+    throw badRequest(`A recipe can have at most ${LIMITS.ingredientsMax} ingredients.`);
+  }
+  return value.map(ingredient);
+}
+
+function tagIds(value) {
+  if (value === null || value === undefined) return [];
+  if (!Array.isArray(value)) throw badRequest('tagIds must be a list of tag ids.');
+  if (value.length > LIMITS.tagsPerRecipe) throw badRequest(`A recipe can have at most ${LIMITS.tagsPerRecipe} tags.`);
+  const unique = [...new Set(value)];
+  unique.forEach((id) => {
+    if (!validation.isId(id)) throw badRequest('One of the tags does not exist.');
+  });
+  return unique.map((id) => id.toLowerCase());
+}
+
+function sourceUrl(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string' || value.length > LIMITS.sourceUrlMax) {
+    throw badRequest(`sourceUrl must be a link of at most ${LIMITS.sourceUrlMax} characters.`);
+  }
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw badRequest('sourceUrl is not a valid link.');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw badRequest('sourceUrl must be an https:// link.');
+  }
+  url.hash = '';
+  return url.toString();
+}
+
+function version(value) {
+  if (!Number.isInteger(value) || value < 1) {
+    throw badRequest('version is required: send the version you loaded, so two edits cannot overwrite each other.');
+  }
+  return value;
+}
+
+function requireObject(body) {
+  validation.requireObject(body);
+}
+
+// POST /api/recipes body -> clean recipe fields (F1)
+function newRecipe(body) {
+  requireObject(body);
+  onlyFields(body, CREATE_FIELDS);
+  const cleanTitle = title(body.title);
+  return {
+    title: cleanTitle,
+    titleLower: cleanTitle.toLowerCase(),
+    steps: steps(body.steps),
+    notes: notes(body.notes),
+    servings: servings(body.servings),
+    ingredients: ingredients(body.ingredients),
+    tagIds: tagIds(body.tagIds),
+    sourceUrl: sourceUrl(body.sourceUrl)
+  };
+}
+
+// PATCH /api/recipes/{id} body -> { version, changes } (F2). Any field can change, ingredients too.
+function recipeChanges(body) {
+  requireObject(body);
+  onlyFields(body, UPDATE_FIELDS);
+  const changes = {};
+  if (has(body, 'title')) {
+    changes.title = title(body.title);
+    changes.titleLower = changes.title.toLowerCase();
+  }
+  if (has(body, 'steps')) changes.steps = steps(body.steps);
+  if (has(body, 'notes')) changes.notes = notes(body.notes);
+  if (has(body, 'servings')) changes.servings = servings(body.servings);
+  if (has(body, 'ingredients')) changes.ingredients = ingredients(body.ingredients);
+  if (has(body, 'tagIds')) changes.tagIds = tagIds(body.tagIds);
+  if (has(body, 'sourceUrl')) changes.sourceUrl = sourceUrl(body.sourceUrl);
+  if (has(body, 'imageKey')) {
+    if (body.imageKey !== null && typeof body.imageKey !== 'string') throw badRequest('imageKey must be text or null.');
+    changes.imageKey = body.imageKey; // checked against the expected key in the service
+  }
+  if (Object.keys(changes).length === 0) throw badRequest('Send at least one field to change.');
+  return { version: version(body.version), changes };
+}
+
+// ---------- tags ----------
+
+function tagName(value) {
+  if (typeof value !== 'string') throw badRequest('name is required and must be text.');
+  const clean = oneLine(value);
+  if (clean.length < 1 || clean.length > LIMITS.tagNameMax) {
+    throw badRequest(`Tag name must be between 1 and ${LIMITS.tagNameMax} characters.`);
+  }
+  if (!TAG_NAME.test(clean)) throw badRequest('Tag name can only contain letters, numbers and spaces.');
+  return clean;
+}
+
+function tagBody(body) {
+  requireObject(body);
+  onlyFields(body, ['name']);
+  const name = tagName(body.name);
+  return { name, nameLower: name.toLowerCase() };
+}
+
+// ---------- search (F3) ----------
+
+function searchText(value, field) {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') throw badRequest(`${field} must be text.`);
+  const clean = oneLine(value);
+  if (clean.length > LIMITS.searchMax) throw badRequest(`${field} can be at most ${LIMITS.searchMax} characters.`);
+  return clean.toLowerCase();
+}
+
+function listQuery(query) {
+  let page = 1;
+  if (query.page !== undefined) {
+    page = Number(query.page);
+    if (!/^\d+$/.test(String(query.page)) || page < 1 || page > LIMITS.pageMax) {
+      throw badRequest(`page must be a whole number from 1 to ${LIMITS.pageMax}.`);
+    }
+  }
+  return {
+    q: searchText(query.q, 'q'),
+    tag: searchText(query.tag, 'tag'),
+    ingredient: searchText(query.ingredient, 'ingredient'),
+    page,
+    limit: LIMITS.pageSize,
+    offset: (page - 1) * LIMITS.pageSize
+  };
+}
+
+// ---------- scaling (F4) ----------
+
+const METRIC_SMALL = new Set(['g', 'ml']);
+const PRECISE = new Set(['kg', 'l', 'lb', 'oz']);
+
+// Rounds a scaled amount so it still reads like a recipe:
+//   g / ml       -> whole numbers (nearest 5 above 100)
+//   kg l lb oz   -> 2 decimals
+//   cups, spoons, pieces, cloves... -> nearest quarter (never below 1/4)
+function roundAmount(amount, unit) {
+  if (METRIC_SMALL.has(unit)) {
+    if (amount >= 100) return Math.round(amount / 5) * 5;
+    return Math.max(1, Math.round(amount));
+  }
+  if (PRECISE.has(unit)) return Math.max(0.01, Math.round(amount * 100) / 100);
+  return Math.max(0.25, Math.round(amount * 4) / 4);
+}
+
+function scaleIngredients(list, fromServings, toServings) {
+  const factor = toServings / fromServings;
+  return list.map((item) => ({
+    ...item,
+    quantity: item.quantity === null ? null : roundAmount(item.quantity * factor, item.unit)
+  }));
+}
+
+// ---------- photos (F6) ----------
+
+function imageRequest(body) {
+  requireObject(body);
+  onlyFields(body, ['contentType', 'size']);
+  const contentType = typeof body.contentType === 'string' ? body.contentType.trim().toLowerCase() : '';
+  if (!IMAGE_TYPES[contentType]) {
+    throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Only JPEG, PNG or WebP photos are allowed.');
+  }
+  if (!Number.isInteger(body.size) || body.size < 1) throw badRequest('size must be the photo size in bytes.');
+  if (body.size > IMAGE_MAX_BYTES) {
+    throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'The photo can be at most 2 MB.');
+  }
+  return { contentType, size: body.size, extension: IMAGE_TYPES[contentType] };
+}
+
+// The file name is made by the server: recipes/{userId}/{recipeId}.{ext}
+function imageKeyFor(userId, recipeId, extension) {
+  return `recipes/${userId}/${recipeId}.${extension}`;
+}
+
+function isImageKeyFor(key, userId, recipeId) {
+  return Object.values(IMAGE_TYPES).some((extension) => key === imageKeyFor(userId, recipeId, extension));
+}
+
+module.exports = {
+  LIMITS,
+  IMAGE_MAX_BYTES,
+  newRecipe,
+  recipeChanges,
+  tagBody,
+  listQuery,
+  servings,
+  ingredientIdFromName,
+  roundAmount,
+  scaleIngredients,
+  imageRequest,
+  imageKeyFor,
+  isImageKeyFor
+};
