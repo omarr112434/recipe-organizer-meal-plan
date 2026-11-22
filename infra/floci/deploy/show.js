@@ -29,7 +29,11 @@ const logs = new CloudWatchLogsClient(AWS);
 const cloudwatch = new CloudWatchClient(AWS);
 const sns = new SNSClient(AWS);
 
-const say = (text = '') => console.log(text);
+const printed = [];
+const say = (text = '') => {
+  console.log(text);
+  printed.push(text);
+};
 const title = (text) => say(`\n== ${text} ${'='.repeat(Math.max(3, 76 - text.length))}`);
 const item = (label, value) => say(`  ${label.padEnd(27)} ${value}`);
 const nameOf = (arn) => String(arn || '').split(/[:/]/).pop();
@@ -151,6 +155,10 @@ async function main() {
   });
 
   say('');
+  // the same text, kept for the report (the folder is git-ignored)
+  const saved = path.join(PROJECT, 'infra', 'floci', 'deploy', 'out', 'show-on-floci.txt');
+  fs.writeFileSync(saved, `${printed.join('\n')}\n`);
+  console.log('Saved to infra\\floci\\deploy\\out\\show-on-floci.txt');
 }
 
 main().catch((error) => {
