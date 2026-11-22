@@ -44,6 +44,11 @@ Outside this folder (small "Integration" commits): `backend/app.js` mounts it, `
 
 Saving a photo name (`PATCH` with `imageKey`) also checks the uploaded file's real bytes: not a real
 JPEG/PNG/WebP, or a type that differs from the name → 415 and the file is deleted; over 2 MB → 413.
+Then hidden metadata (GPS position, camera, owner name) is removed from the stored file; the answer says
+so in `photoPrivacy: { metadataRemoved, locationRemoved }`.
+
+Private `notes` are encrypted with AWS KMS before they are stored (the API sends and receives normal
+text; Neon only holds `kms:v1:...`). If KMS is unreachable, saving a note answers 503.
 
 Every route can also answer 429 (too many requests) and 503 (database busy or unreachable).
 

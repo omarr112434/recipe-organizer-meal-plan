@@ -9,7 +9,8 @@ const logger = require('../../backend/logger');
 
 const NOT_FOUND_MESSAGE = 'Recipe not found.';
 
-function createRecipeService({ repo, images }) {
+// notes: the encryption of private notes (notesCrypto.js); they are stored only encrypted
+function createRecipeService({ repo, images, notes }) {
   // Not this user's recipe and not existing look the same: always 404 (never "exists but isn't yours").
   function denied(userId, recipeId, action) {
     logger.warn('recipe denied', { event: 'recipe_denied', user: userId, action });
@@ -59,7 +60,7 @@ function createRecipeService({ repo, images }) {
       id: recipe.id,
       title: recipe.title,
       steps: recipe.steps,
-      notes: recipe.notes,
+      notes: await notes.decrypt(recipe.notes, { userId: recipe.userId, recipeId: recipe.id }),
       servings: recipe.servings,
       ingredients: recipe.ingredients,
       tagIds: recipe.tagIds,
@@ -92,10 +93,12 @@ function createRecipeService({ repo, images }) {
     await checkDuplicate(userId, fields);
 
     const now = new Date().toISOString();
+    const id = randomUUID();
     const recipe = {
-      id: randomUUID(),
+      id,
       userId,
       ...fields,
+      notes: await notes.encrypt(fields.notes, { userId, recipeId: id }), // never stored in plain text
       imageKey: null,
       createdAt: now,
       updatedAt: now,
@@ -124,6 +127,8 @@ function createRecipeService({ repo, images }) {
     if (changes.title !== undefined || changes.sourceUrl !== undefined) {
       await checkDuplicate(userId, { title: changes.title, sourceUrl: changes.sourceUrl }, current.id);
     }
+
+    if (changes.notes !== undefined) changes.notes = await notes.encrypt(changes.notes, { userId, recipeId: current.id });
 
     const next = {
       title: current.title,

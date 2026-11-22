@@ -216,13 +216,45 @@ Steps 1 to 5 by hand are for **learning and explaining**. For the real deploymen
 
 Running it again is safe: it updates what exists, and anything you already made by hand in steps 1–3 is reused.
 
+## 7. KMS: the key keeper 🗝️
+
+**What it is:** KMS (Key Management Service) keeps **master keys** that never leave it. You ask KMS to
+lock or unlock small things (data keys) with the master key; you never see the master key itself.
+**Why I need it:** private recipe notes ("grandma's secret...") are **encrypted before they reach Neon**.
+If someone stole a copy of the database, they would only see `kms:v1:...` gibberish.
+**How it works ("envelope encryption"):** for every save, KMS gives a fresh data key in two forms: open
+and locked. The note is encrypted with the open one (AES-256-GCM), the open one is thrown away, and only
+the locked one is stored next to the note. To read, the API asks KMS to unlock it.
+
+**Switch it on** (DEPLOY-FLOCI.bat does this for you):
+
+```powershell
+$key = floci kms create-key --description 'Recipe Library: encrypts private recipe notes' --query KeyMetadata.KeyId --output text
+floci kms create-alias --alias-name alias/team07-recipe-notes --target-key-id $key
+```
+
+**Check it worked:**
+
+```powershell
+floci kms describe-key --key-id alias/team07-recipe-notes --query 'KeyMetadata.[KeyState,Description]' --output text
+```
+
+**See the encryption with your own eyes:** write a note on a recipe, then look at it in Neon (SQL Editor,
+database `recipes`): `SELECT title, left(notes, 40) FROM recipes;` shows `kms:v1:...`, while the website
+shows your normal text.
+
+**Tell the doctor:** "Private notes are encrypted at rest with a KMS key that only my Lambda may use.
+Each note is bound to its user and recipe, so it cannot be moved or read anywhere else, and the database
+itself refuses plain text."
+
 ## My AWS services (for the report: the doctor asks for 3 or more per student)
 
-1. **S3**: private, encrypted photo bucket `team07-recipe-images`
+1. **S3**: private, encrypted photo bucket `team07-recipe-images` (hidden GPS data removed from photos)
 2. **Secrets Manager**: `recipe-organizer/recipes-db-url`
-3. **IAM**: least-privilege statements on the Lambda role
-4. **CloudWatch**: 6 metric filters and 6 alarms on my security events
-5. **Lambda + API Gateway**: my routes on the shared API
+3. **KMS**: `alias/team07-recipe-notes`, encrypts private notes
+4. **IAM**: least-privilege statements on the Lambda role (photos folder, one secret, one key)
+5. **CloudWatch**: 7 metric filters and 7 alarms on my security events
+6. **Lambda + API Gateway**: my routes on the shared API
 
 ## Clean up (only if you want to start over)
 

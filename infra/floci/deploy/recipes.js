@@ -4,6 +4,7 @@
 //                                                       password is never in the code or Lambda settings
 //   S3               team07-recipe-images              PRIVATE bucket for recipe photos: public access
 //                                                       blocked, encrypted, only presigned links work
+//   KMS              alias/team07-recipe-notes           encrypts private recipe notes (envelope encryption)
 //   IAM              extra statements on the Lambda role: only this bucket's recipes/ folder and only
 //                                                       this one secret (least privilege)
 //   CloudWatch       metric filters + alarms on this part's security events (-> SNS topic)
@@ -23,6 +24,7 @@ const { PutMetricAlarmCommand } = require('@aws-sdk/client-cloudwatch');
 const RECIPES = {
   bucket: 'team07-recipe-images',
   secret: 'recipe-organizer/recipes-db-url',
+  notesKeyAlias: 'alias/team07-recipe-notes',
   routes: ['ANY /api/recipes', 'ANY /api/recipes/{proxy+}', 'ANY /api/tags', 'ANY /api/tags/{proxy+}', 'ANY /api/shared/{proxy+}']
 };
 
@@ -104,9 +106,33 @@ async function createImageBucket(s3, allowedOrigins) {
   })));
 }
 
-// Added to the Lambda role's policy: this bucket's recipes/ folder and this secret, nothing else.
-function policyStatements(account, region, dbSecretArn) {
+// KMS key for the private notes (envelope encryption, recipe-library/backend/notesCrypto.js).
+// Made once; running the deploy again finds it by its alias. Yearly automatic key rotation on.
+async function createNotesKey(aws) {
+  const { KMSClient, DescribeKeyCommand, CreateKeyCommand, CreateAliasCommand, EnableKeyRotationCommand } = require('@aws-sdk/client-kms');
+  const kms = new KMSClient(aws);
+  const found = await ignore(['NotFoundException'], kms.send(new DescribeKeyCommand({ KeyId: RECIPES.notesKeyAlias })));
+  if (found && found.KeyMetadata && found.KeyMetadata.KeyState === 'Enabled') return found.KeyMetadata.Arn;
+  const created = await kms.send(new CreateKeyCommand({
+    Description: 'Recipe Library: encrypts private recipe notes (Team 07)',
+    KeyUsage: 'ENCRYPT_DECRYPT',
+    KeySpec: 'SYMMETRIC_DEFAULT'
+  }));
+  await kms.send(new CreateAliasCommand({ AliasName: RECIPES.notesKeyAlias, TargetKeyId: created.KeyMetadata.KeyId }));
+  await ignore(['NotImplemented', 'UnsupportedOperationException'], kms.send(new EnableKeyRotationCommand({ KeyId: created.KeyMetadata.KeyId })));
+  return created.KeyMetadata.Arn;
+}
+
+// Added to the Lambda role's policy: this bucket's recipes/ folder, this secret and this key, nothing else.
+function policyStatements(account, region, dbSecretArn, notesKeyArn) {
   return [
+    {
+      Sid: 'RecipeNotesKeyOnly', // only make/open data keys, only with this key, only for recipe notes
+      Effect: 'Allow',
+      Action: ['kms:GenerateDataKey', 'kms:Decrypt'],
+      Resource: [notesKeyArn],
+      Condition: { StringEquals: { 'kms:EncryptionContext:app': 'recipe-notes' } }
+    },
     {
       Sid: 'RecipePhotosOnly', // no ListBucket, no other buckets, no bucket settings
       Effect: 'Allow',
@@ -128,6 +154,7 @@ function lambdaVariables() {
     RECIPE_SOURCE: 'library',
     RECIPES_DATABASE_URL_SECRET_ID: RECIPES.secret,
     RECIPE_IMAGES_BUCKET: RECIPES.bucket,
+    RECIPE_NOTES_KEY_ID: RECIPES.notesKeyAlias, // the key's name; the key itself never leaves KMS
     // presigned photo links must use the address the BROWSER reaches Floci on
     RECIPE_IMAGES_PUBLIC_ENDPOINT: 'http://localhost:4566'
   };
@@ -208,4 +235,4 @@ async function uploadPages(s3, PutObjectCommand, project, webBucket) {
   return files.length;
 }
 
-module.exports = { RECIPES, readDatabaseUrl, uploadPages, storeDatabaseSecret, createImageBucket, policyStatements, lambdaVariables, setUpMonitoring };
+module.exports = { RECIPES, readDatabaseUrl, uploadPages, storeDatabaseSecret, createImageBucket, createNotesKey, policyStatements, lambdaVariables, setUpMonitoring };

@@ -13,6 +13,7 @@ const { createApp } = require('../../backend/app');
 const memoryStore = require('../../backend/storage/memoryStore');
 const libraryRecipes = require('../../backend/integrations/libraryRecipes');
 const { createRecipeLibrary } = require('../backend');
+const { testNotes } = require('./fakeKms');
 const imageService = require('../backend/imageService');
 
 const run = randomUUID().slice(0, 8);
@@ -86,7 +87,7 @@ before(async () => {
   images.put = async (key, bytes) => { uploaded.set(key, Buffer.from(bytes)); };
   images.head = async (key, n) => (uploaded.has(key) ? { bytes: uploaded.get(key).subarray(0, n), size: uploaded.get(key).length } : null);
   // high limits here; the rate limit itself is tested on its own small app (S14)
-  const recipeLibrary = createRecipeLibrary({ repo, images, limits: { maxReads: 10000, maxWrites: 10000 } });
+  const recipeLibrary = createRecipeLibrary({ notes: testNotes(), repo, images, limits: { maxReads: 10000, maxWrites: 10000 } });
   const store = memoryStore.create();
   const app = createApp({ store, recipes: libraryRecipes.create(), recipeLibrary });
   const server = app.listen(0, '127.0.0.1');
@@ -511,7 +512,7 @@ test('S13 three creates with the same title at the same moment: one 201, two 409
 
 test('S14 a flood of requests from one user -> 429 with Retry-After; other users are not affected', async () => {
   const fakeImages = { viewUrl: async () => null, uploadUrl: async () => '', remove: async () => {} };
-  const library = createRecipeLibrary({
+  const library = createRecipeLibrary({ notes: testNotes(),
     repo: require('../backend/repository/memory').create(),
     images: fakeImages,
     limits: { maxReads: 5, maxWrites: 2 }
@@ -564,7 +565,7 @@ test('S15 database errors are turned into safe answers (nothing from Postgres is
 test('R13 deleting still works when the meal plan store is down (recipe deleted, clean-up logged)', async () => {
   const { createRecipeService } = require('../backend/recipeService');
   const repo = require('../backend/repository/memory').create();
-  const service = createRecipeService({ repo, images: { viewUrl: async () => null, remove: async () => {} } });
+  const service = createRecipeService({ notes: testNotes(), repo, images: { viewUrl: async () => null, remove: async () => {} } });
   const recipe = await service.createRecipe(aliceId, soup());
   const downMealPlans = { removeRecipeEverywhere: async () => { throw new Error('DynamoDB unreachable'); } };
   assert.deepEqual(await service.deleteRecipe(aliceId, recipe.id, downMealPlans), { deleted: true, removedFromPlans: null });

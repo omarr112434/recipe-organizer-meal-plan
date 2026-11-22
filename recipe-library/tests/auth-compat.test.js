@@ -10,6 +10,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const { call } = require('../../backend/tests/helpers'); // sets JWT_SECRET for the tests first
+const { testNotes } = require('./fakeKms');
 
 const importService = path.resolve(__dirname, '../../import-service');
 const available = fs.existsSync(path.join(importService, 'node_modules', 'jsonwebtoken'));
@@ -27,7 +28,7 @@ before(async () => {
   const memoryStore = require('../../backend/storage/memoryStore');
   const libraryRecipes = require('../../backend/integrations/libraryRecipes');
   const { createRecipeLibrary } = require('../backend');
-  const recipeLibrary = createRecipeLibrary({
+  const recipeLibrary = createRecipeLibrary({ notes: testNotes(),
     repo: require('../backend/repository/memory').create(),
     images: { viewUrl: async () => null, uploadUrl: async () => '', remove: async () => {} }
   });

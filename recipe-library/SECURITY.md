@@ -20,6 +20,8 @@ database or AWS (even if the backend has a bug). Test names refer to `tests/reci
 | 11 | **Leaked database password** | Not in code or Git (`.env` is git-ignored); on Lambda it's in **Secrets Manager**, the Lambda only knows the secret's name | IAM role may read only this one secret; `recipes_app` is least privilege; TLS required (`sslmode=verify-full`) | — |
 | 12 | **Undetected attacks** | Security events logged as JSON (`recipe_denied`, `image_rejected`, `recipe_rate_limited`, `db_refused`, `rls_violation`, `share_not_found`), never tokens, link codes or bodies | CloudWatch metric filters + 7 alarms → SNS | — |
 | 13 | **Share links** (guessing a link, keeping a stolen link forever, reading the owner's other data, the code leaking into logs) | Code = 32 random bytes (~10^77 possibilities), shown once; only its SHA-256 hash is stored; 1 h to 7 days, max 5 active, revocable, dies with the recipe; wrong/expired/stopped all give the same 404; per-address rate limit (429); the code is after `#` in the page address and in a POST body, so it is never sent in a URL, a log or a Referer | RLS on `recipe_shares`; the visitor can only call `open_shared_recipe()` (SECURITY DEFINER, fixed search_path, takes only a 64-hex hash, returns only title/ingredients/steps/notes/photo/expiry); DB CHECKs: expiry ≤ 7 days, hash format; trigger: max 5 active; `recipes_app` may only change `revoked_at`; CloudWatch alarm on 20+ wrong links in 5 min | SH01–SH14 |
+| 14 | **A leaked database dump or backup** exposes users' private notes | Notes are encrypted before they reach the database (KMS envelope encryption, AES-256-GCM, context = user + recipe); no plain-text fallback when KMS is down (503) | KMS master key never leaves KMS; IAM: only the Lambda, only this key, only `app = recipe-notes`; DB CHECK: notes must be `kms:v1:…` or empty | E01–E09 |
+| 15 | **A photo reveals where the user lives** (GPS position in EXIF) or other personal data (camera, owner name) | Server removes EXIF/XMP/IPTC/comments/text chunks from every uploaded photo (JPEG, PNG, WebP) and writes the clean file back; rotation kept | Done on the server after the upload, so a script that skips our page cannot avoid it; shared links get the cleaned photo | M01–M06, P06, P07 |
 
 ## Database roles (Neon project `team07-recipe-library`, database `recipes`)
 
@@ -41,6 +43,26 @@ calling the trigger function, a 7-second query. All refused.
 
 1. **S3** `team07-recipe-images`: private photo bucket (public access block, AES256, BucketOwnerEnforced, CORS for our pages only, deny-policy for other file names)
 2. **Secrets Manager** `recipe-organizer/recipes-db-url`: Neon connection string
-3. **IAM**: extra least-privilege statements on the Lambda role (only `recipes/*` in that bucket, only that secret)
-4. **CloudWatch**: 6 metric filters and 6 alarms on this part's security events, sent to the SNS topic
-5. **Lambda + API Gateway**: `ANY /api/recipes`, `/api/recipes/{proxy+}`, `/api/tags`, `/api/tags/{proxy+}`
+3. **KMS** `alias/team07-recipe-notes`: the key that protects private recipe notes (envelope encryption)
+4. **IAM**: extra least-privilege statements on the Lambda role (only `recipes/*` in that bucket, only that secret, only that key and only with the context `app = recipe-notes`)
+5. **CloudWatch**: 7 metric filters and 7 alarms on this part's security events, sent to the SNS topic
+6. **Lambda + API Gateway**: `ANY /api/recipes`, `/api/recipes/{proxy+}`, `/api/tags`, `/api/tags/{proxy+}`, `/api/shared/{proxy+}`
+
+## Privacy features in detail
+
+**Private notes are encrypted with KMS (encryption at rest that we control).** On every save the
+API asks KMS for a fresh 256-bit data key, encrypts the note with AES-256-GCM, and stores only the
+KMS-locked copy of the key next to it: `kms:v1:<locked key>:<iv>:<tag>:<ciphertext>`. The master key
+never leaves KMS; only the Lambda's role may use it. The encryption context `{app, user, recipe}` binds
+each note to its owner and recipe, so a note copied into another row cannot be opened, and any change
+to the ciphertext is detected. A database CHECK refuses any note that is not in this format, so plain
+text can never be stored by mistake. If KMS is unreachable, saving fails with 503 (no plain-text
+fallback). Opened data keys are cached for 5 minutes, so a popular recipe does not call KMS each time.
+Tests: E01–E09. Existing notes were encrypted once with `npm run db:encrypt-notes`.
+
+**Hidden photo metadata is removed.** Phone photos carry EXIF data: the GPS position where the photo
+was taken, the camera, the date, sometimes the owner's name. After the upload the server reads the
+photo from S3, removes EXIF, XMP, IPTC, comments and text chunks (JPEG, PNG and WebP), keeps only the
+rotation value, and writes the clean file back. A shared recipe photo can therefore never reveal where
+someone lives. The owner is told when a location was removed. Files that are not well-formed inside
+are refused (415). Tests: M01–M06, P06, P07.

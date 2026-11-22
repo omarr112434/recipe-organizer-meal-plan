@@ -13,6 +13,9 @@ module.exports = {
   // The owner's connection string is deliberately NOT here: only db/migrate.js reads it, from
   // recipe-library/.env, so the running API never has it.
 
+  // KMS key that protects the private notes (an alias works; made by DEPLOY-FLOCI / the guide)
+  notesKeyId: env.RECIPE_NOTES_KEY_ID || 'alias/team07-recipe-notes',
+
   // Private S3 bucket for recipe photos (Floci locally).
   imagesBucket: env.RECIPE_IMAGES_BUCKET || 'team07-recipe-images',
   // The address the BROWSER reaches S3 on, used in presigned links. Inside Docker the API talks to

@@ -10,6 +10,7 @@ const { createApp } = require('../../backend/app');
 const memoryStore = require('../../backend/storage/memoryStore');
 const libraryRecipes = require('../../backend/integrations/libraryRecipes');
 const { createRecipeLibrary } = require('../backend');
+const { testNotes } = require('./fakeKms');
 const { hashOf } = require('../backend/shareService');
 
 const run = randomUUID().slice(0, 8);
@@ -48,7 +49,7 @@ before(async () => {
   } else {
     repo = require('../backend/repository/memory').create();
   }
-  const library = createRecipeLibrary({ repo, images, limits: { maxReads: 10000, maxWrites: 10000 }, publicLimits: { maxWrites: 10000 } });
+  const library = createRecipeLibrary({ notes: testNotes(), repo, images, limits: { maxReads: 10000, maxWrites: 10000 }, publicLimits: { maxWrites: 10000 } });
   server = createApp({ store: memoryStore.create(), recipes: libraryRecipes.create(), recipeLibrary: library }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   base = `http://127.0.0.1:${server.address().port}`;
@@ -220,7 +221,7 @@ test('SH13 a login token does not change what a shared link shows (no extra data
 });
 
 test('SH14 trying many codes from one address -> 429 with Retry-After', async () => {
-  const library = createRecipeLibrary({ repo: require('../backend/repository/memory').create(), images, publicLimits: { maxWrites: 3 } });
+  const library = createRecipeLibrary({ notes: testNotes(), repo: require('../backend/repository/memory').create(), images, publicLimits: { maxWrites: 3 } });
   const small = createApp({ store: memoryStore.create(), recipes: libraryRecipes.create(), recipeLibrary: library }).listen(0, '127.0.0.1');
   await once(small, 'listening');
   const smallBase = `http://127.0.0.1:${small.address().port}`;

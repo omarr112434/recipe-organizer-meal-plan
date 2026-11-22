@@ -16,7 +16,7 @@ const logger = require('../../backend/logger');
 
 const hashOf = (code) => createHash('sha256').update(code, 'utf8').digest('hex');
 
-function createShareService({ repo, images }) {
+function createShareService({ repo, images, notes }) {
   const recipeNotFound = () => notFound('RECIPE_NOT_FOUND', 'Recipe not found.');
   const linkNotFound = () => notFound('SHARE_NOT_FOUND', 'This link does not work: it is wrong, expired or was stopped.');
 
@@ -69,7 +69,8 @@ function createShareService({ repo, images }) {
       servings: recipe.servings,
       ingredients: recipe.ingredients,
       steps: recipe.steps,
-      notes: recipe.notes,
+      // the database returns the owner and recipe ids to the API only, to open the encrypted notes
+      notes: await notes.decrypt(recipe.notes, { userId: recipe.ownerId, recipeId: recipe.recipeId }),
       imageUrl: recipe.imageKey ? await photoForVisitor(recipe.imageKey) : null,
       updatedAt: recipe.updatedAt,
       expiresAt: recipe.expiresAt

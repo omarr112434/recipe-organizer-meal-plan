@@ -84,8 +84,10 @@ CREATE TABLE IF NOT EXISTS recipes (
   CONSTRAINT recipes_title_length   CHECK (char_length(title) BETWEEN 3 AND 100 AND title = btrim(title)),
   CONSTRAINT recipes_title_chars    CHECK (title !~ '[[:cntrl:]]'),
   CONSTRAINT recipes_steps_valid    CHECK (recipe_steps_valid(steps)),
-  CONSTRAINT recipes_notes_length   CHECK (char_length(notes) <= 1000),
-  CONSTRAINT recipes_notes_chars    CHECK (notes !~ '[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]'),
+  -- private notes are stored ONLY encrypted (KMS envelope encryption, see backend/notesCrypto.js):
+  -- empty, or kms:v1:<locked key>:<iv>:<tag>:<ciphertext>. Plain text can never be stored by mistake.
+  CONSTRAINT recipes_notes_encrypted CHECK (notes = '' OR (char_length(notes) <= 8000
+                                           AND notes ~ '^kms:v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$')),
   CONSTRAINT recipes_servings       CHECK (servings BETWEEN 1 AND 20),
   CONSTRAINT recipes_source_https   CHECK (source_url IS NULL
                                            OR (source_url ~ '^https://[^\s/@]+' AND char_length(source_url) <= 500)),
@@ -285,6 +287,8 @@ CREATE OR REPLACE FUNCTION open_shared_recipe(p_token_hash text) RETURNS json
     SELECT json_build_object(
              'title', r.title, 'servings', r.servings, 'steps', r.steps, 'notes', r.notes,
              'imageKey', r.image_key, 'updatedAt', r.updated_at, 'expiresAt', v_expires,
+             -- for the API only (to open the encrypted notes); never sent on to the visitor
+             'ownerId', r.user_id, 'recipeId', r.id,
              'ingredients', COALESCE((SELECT json_agg(json_build_object(
                                         'name', i.name, 'quantity', i.quantity, 'unit', i.unit) ORDER BY i.position)
                                       FROM recipe_ingredients i
@@ -303,5 +307,21 @@ REVOKE ALL ON FUNCTION forbid_owner_change() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_user_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION recipe_steps_valid(jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION open_shared_recipe(text) FROM PUBLIC;
+
+-- ---------------------------------------------------------------------------------------------
+-- Upgrade of an existing database: notes became encrypted. The old plain-text rules go; the new
+-- rule is added NOT VALID, so it already applies to every new write, while notes written before
+-- are encrypted by db/encrypt-existing-notes.js, which then validates it for all rows.
+-- ---------------------------------------------------------------------------------------------
+ALTER TABLE recipes DROP CONSTRAINT IF EXISTS recipes_notes_length;
+ALTER TABLE recipes DROP CONSTRAINT IF EXISTS recipes_notes_chars;
+DO $upgrade$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'recipes_notes_encrypted') THEN
+    ALTER TABLE recipes ADD CONSTRAINT recipes_notes_encrypted CHECK (notes = '' OR (char_length(notes) <= 8000
+      AND notes ~ '^kms:v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$')) NOT VALID;
+  END IF;
+END
+$upgrade$;
 
 COMMIT;
