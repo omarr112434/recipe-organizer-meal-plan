@@ -75,6 +75,7 @@ function createApp({ store, recipes, recipeLibrary }) {
   if (library) {
     app.use('/api/recipes', library.recipeRouter);
     app.use('/api/tags', library.tagRouter);
+    app.use('/api/shared', library.sharedRouter); // share links: the only route without a login
     app.use('/recipes', library.pagesRouter); // its pages (nginx forwards /recipes/ here)
   } else if (recipes.kind === 'sample') {
     app.use('/api/recipes', sampleRecipeRoutes(recipes));
