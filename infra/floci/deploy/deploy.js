@@ -161,9 +161,12 @@ async function createTables(build) {
 }
 
 async function createLogGroup() {
-  await ignore(['ResourceAlreadyExistsException'], logs.send(new CreateLogGroupCommand({ logGroupName: NAMES.logGroup })));
-  // keep logs 14 days: enough for the coursework, and old logs don't pile up
-  await logs.send(new PutRetentionPolicyCommand({ logGroupName: NAMES.logGroup, retentionInDays: 14 }));
+  // the app's own log group, and the one Lambda writes its runtime output to
+  for (const logGroupName of [NAMES.logGroup, `/aws/lambda/${NAMES.fn}`]) {
+    await ignore(['ResourceAlreadyExistsException'], logs.send(new CreateLogGroupCommand({ logGroupName })));
+    // keep logs 14 days: enough for the coursework, and old logs don't pile up
+    await logs.send(new PutRetentionPolicyCommand({ logGroupName, retentionInDays: 14 }));
+  }
 }
 
 function leastPrivilegePolicy(account, secretArn) {
@@ -499,7 +502,7 @@ async function main() {
   const tables = await createTables(pkg.build);
   done(tables.created.length ? `created ${tables.created.join(', ')}` : 'already there (data kept)');
 
-  step('CloudWatch Logs: log group with 14-day retention');
+  step('CloudWatch Logs: log groups with 14-day retention');
   await createLogGroup();
   done(NAMES.logGroup);
 

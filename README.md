@@ -59,6 +59,9 @@ and test login tokens, so it can be run and demoed on its own (see `docs/integra
 3. The planner opens from S3 with a test login token already copied: click the box, **Ctrl+V**,
    **Use this token**. The addresses are in `infra/floci/deploy/out/deployment.json`.
 4. Look at everything in the **Floci console**: http://localhost:4566/_floci/ui
+5. Double-click **`SHOW-ON-FLOCI.bat`** to print what is deployed, read live from Floci: the API Gateway
+   routes, the Lambda settings, the IAM policy, tables, buckets, log groups, metric filters and alarms.
+   The Floci console lists REST APIs only, so this is where the HTTP API's routes and the policy text show.
 
 Running it again updates everything in place and keeps the data.
 
