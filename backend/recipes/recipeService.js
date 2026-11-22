@@ -1,0 +1,264 @@
+// Recipe Library: the business logic (F1-F6). Routes and controllers only pass the user id
+// (from the login token) and the request body here; the store only saves what this file allows.
+const { randomUUID } = require('node:crypto');
+const rules = require('./rules');
+const { badRequest, notFound, conflict } = require('../services/errors');
+const { isId } = require('../services/validation');
+const logger = require('../logger');
+
+const NOT_FOUND_MESSAGE = 'Recipe not found.';
+
+function createRecipeService({ repo, images }) {
+  // Not this user's recipe and not existing look the same: always 404 (never "exists but isn't yours").
+  function denied(userId, recipeId, action) {
+    logger.warn('recipe denied', { event: 'recipe_denied', user: userId, action });
+    return notFound('RECIPE_NOT_FOUND', NOT_FOUND_MESSAGE);
+  }
+
+  async function loadOwn(userId, recipeId, action) {
+    if (!isId(recipeId)) throw denied(userId, recipeId, action);
+    const recipe = await repo.findRecipe(userId, recipeId.toLowerCase());
+    if (!recipe) throw denied(userId, recipeId, action);
+    return recipe;
+  }
+
+  // Rule: a recipe can only use this user's own tags.
+  async function checkTags(userId, tagIds) {
+    if (tagIds.length === 0) return;
+    const found = await repo.findTagsByIds(userId, tagIds);
+    if (found.length !== tagIds.length) {
+      logger.warn('foreign or unknown tag', { event: 'recipe_tag_denied', user: userId });
+      throw badRequest('One of the tags does not exist.');
+    }
+  }
+
+  // Rule: same title (or same source website) only once per library.
+  async function checkDuplicate(userId, fields, excludeId = null) {
+    const duplicate = await repo.findDuplicate(userId, fields, excludeId);
+    if (duplicate) throw duplicateError(duplicate);
+  }
+
+  function duplicateError(kind) {
+    return kind === 'source'
+      ? conflict('DUPLICATE_RECIPE', 'You already imported a recipe from this website.')
+      : conflict('DUPLICATE_RECIPE', 'You already have a recipe with this title.');
+  }
+
+  async function withStoreRules(work) {
+    try {
+      return await work();
+    } catch (error) {
+      if (error.code === 'ALREADY_EXISTS') throw duplicateError(error.message); // two saves at the same moment
+      throw error;
+    }
+  }
+
+  async function view(recipe) {
+    const out = {
+      id: recipe.id,
+      title: recipe.title,
+      steps: recipe.steps,
+      notes: recipe.notes,
+      servings: recipe.servings,
+      ingredients: recipe.ingredients,
+      tagIds: recipe.tagIds,
+      tags: recipe.tags || [],
+      sourceUrl: recipe.sourceUrl,
+      imageKey: recipe.imageKey || null,
+      imageUrl: recipe.imageKey ? await images.viewUrl(recipe.imageKey) : null,
+      createdAt: recipe.createdAt,
+      updatedAt: recipe.updatedAt,
+      version: recipe.version
+    };
+    return out; // userId is never sent back
+  }
+
+  async function summary(recipe) {
+    return {
+      id: recipe.id,
+      title: recipe.title,
+      tags: (recipe.tags || []).map((tag) => tag.name),
+      tagIds: recipe.tagIds,
+      servings: recipe.servings,
+      imageUrl: recipe.imageKey ? await images.viewUrl(recipe.imageKey) : null
+    };
+  }
+
+  // F1. Create
+  async function createRecipe(userId, body) {
+    const fields = rules.newRecipe(body);
+    await checkTags(userId, fields.tagIds);
+    await checkDuplicate(userId, fields);
+
+    const now = new Date().toISOString();
+    const recipe = {
+      id: randomUUID(),
+      userId,
+      ...fields,
+      imageKey: null,
+      createdAt: now,
+      updatedAt: now,
+      version: 1
+    };
+    const saved = await withStoreRules(() => repo.createRecipe(recipe));
+    logger.info('recipe created', { event: 'recipe_created', user: userId, recipe: saved.id, imported: Boolean(fields.sourceUrl) });
+    return view(saved);
+  }
+
+  // F2. Edit (any field, ingredients too), with a version check against lost updates
+  async function updateRecipe(userId, recipeId, body) {
+    const current = await loadOwn(userId, recipeId, 'update');
+    const { version, changes } = rules.recipeChanges(body);
+
+    if (Object.prototype.hasOwnProperty.call(changes, 'imageKey') && changes.imageKey !== null
+      && !rules.isImageKeyFor(changes.imageKey, userId, current.id)) {
+      logger.warn('image key refused', { event: 'image_rejected', user: userId, reason: 'foreign_key' });
+      throw badRequest('imageKey must be the photo name the server gave you for this recipe.');
+    }
+    if (version !== current.version) {
+      throw conflict('VERSION_CONFLICT', 'Changed elsewhere, please reload.');
+    }
+    if (changes.tagIds) await checkTags(userId, changes.tagIds);
+    if (changes.titleLower !== undefined || changes.sourceUrl !== undefined) {
+      await checkDuplicate(userId, {
+        titleLower: changes.titleLower,
+        sourceUrl: changes.sourceUrl
+      }, current.id);
+    }
+
+    const next = {
+      title: current.title,
+      titleLower: current.titleLower,
+      steps: current.steps,
+      notes: current.notes,
+      servings: current.servings,
+      ingredients: current.ingredients,
+      tagIds: current.tagIds,
+      sourceUrl: current.sourceUrl,
+      imageKey: current.imageKey,
+      ...changes,
+      updatedAt: new Date().toISOString()
+    };
+
+    let saved;
+    try {
+      saved = await withStoreRules(() => repo.updateRecipe(userId, current.id, version, next));
+    } catch (error) {
+      if (error.code === 'VERSION_CONFLICT') throw conflict('VERSION_CONFLICT', 'Changed elsewhere, please reload.');
+      throw error;
+    }
+    if (!saved) throw denied(userId, recipeId, 'update');
+
+    // the old photo is no longer used (removed, or replaced by one of another type)
+    if (current.imageKey && current.imageKey !== saved.imageKey) await removeImage(current.imageKey, userId);
+    logger.info('recipe updated', { event: 'recipe_updated', user: userId, recipe: saved.id, fields: Object.keys(changes) });
+    return view(saved);
+  }
+
+  // F3. List and search (only this user's recipes), 20 per page
+  async function listRecipes(userId, query) {
+    const search = rules.listQuery(query);
+    const { items, total } = await repo.listRecipes(userId, search);
+    return {
+      items: await Promise.all(items.map(summary)),
+      total,
+      page: search.page,
+      pageSize: search.limit
+    };
+  }
+
+  // F4. Open one recipe, optionally scaled to another number of servings (the saved recipe never changes)
+  async function getRecipe(userId, recipeId, query = {}) {
+    const recipe = await loadOwn(userId, recipeId, 'read');
+    const out = await view(recipe);
+    if (query.servings === undefined) return { ...out, baseServings: recipe.servings, scaled: false };
+
+    const wanted = /^\d+$/.test(String(query.servings)) ? Number(query.servings) : NaN;
+    const servings = rules.servings(wanted, 'servings');
+    return {
+      ...out,
+      servings,
+      baseServings: recipe.servings,
+      scaled: servings !== recipe.servings,
+      ingredients: rules.scaleIngredients(recipe.ingredients, recipe.servings, servings)
+    };
+  }
+
+  // F5. Delete, and take the recipe out of every meal plan (Omar's service)
+  async function deleteRecipe(userId, recipeId, mealPlans) {
+    const recipe = await loadOwn(userId, recipeId, 'delete');
+    const deleted = await repo.deleteRecipe(userId, recipe.id);
+    if (!deleted) throw denied(userId, recipeId, 'delete');
+
+    let removedFromPlans = 0;
+    if (mealPlans && typeof mealPlans.removeRecipeEverywhere === 'function') {
+      removedFromPlans = await mealPlans.removeRecipeEverywhere(userId, recipe.id);
+    }
+    if (recipe.imageKey) await removeImage(recipe.imageKey, userId);
+
+    logger.info('recipe deleted', { event: 'recipe_deleted', user: userId, recipe: recipe.id, removedFromPlans });
+    return { deleted: true, removedFromPlans };
+  }
+
+  // F6. Photo upload link: the type and size are checked, the file name is made here
+  async function createImageUpload(userId, recipeId, body) {
+    const recipe = await loadOwn(userId, recipeId, 'image');
+    let request;
+    try {
+      request = rules.imageRequest(body);
+    } catch (error) {
+      logger.warn('image refused', { event: 'image_rejected', user: userId, status: error.status });
+      throw error;
+    }
+    const imageKey = rules.imageKeyFor(userId, recipe.id, request.extension);
+    const uploadUrl = await images.uploadUrl(imageKey, request.contentType, request.size);
+    logger.info('image upload link made', { event: 'image_upload_link', user: userId, recipe: recipe.id });
+    return {
+      uploadUrl,
+      method: 'PUT',
+      headers: { 'Content-Type': request.contentType },
+      imageKey,
+      expiresInSeconds: 300,
+      next: 'Upload the file with PUT to uploadUrl, then PATCH the recipe with { imageKey, version }.'
+    };
+  }
+
+  async function removeImage(key, userId) {
+    try {
+      await images.remove(key);
+    } catch (error) {
+      // the recipe is already saved; a left-over photo is private and harmless, so only log it
+      logger.warn('photo not deleted from S3', { event: 'image_delete_failed', user: userId, reason: error.name });
+    }
+  }
+
+  // ---------- for Omar's planner (integrations/libraryRecipes.js) ----------
+
+  async function getRecipesForUser(userId) {
+    const all = [];
+    for (let offset = 0; ; offset += 100) {
+      const { items } = await repo.listRecipes(userId, { limit: 100, offset });
+      all.push(...items.map((recipe) => ({ id: recipe.id, title: recipe.title, tags: (recipe.tags || []).map((tag) => tag.name) })));
+      if (items.length < 100) return all;
+    }
+  }
+
+  async function getRecipeForUser(userId, recipeId) {
+    if (!isId(recipeId)) return null;
+    const recipe = await repo.findRecipe(userId, recipeId.toLowerCase());
+    return recipe ? { id: recipe.id, title: recipe.title, ingredients: recipe.ingredients } : null;
+  }
+
+  return {
+    createRecipe,
+    updateRecipe,
+    listRecipes,
+    getRecipe,
+    deleteRecipe,
+    createImageUpload,
+    getRecipesForUser,
+    getRecipeForUser
+  };
+}
+
+module.exports = { createRecipeService };
