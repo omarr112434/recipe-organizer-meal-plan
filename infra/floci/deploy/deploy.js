@@ -416,7 +416,17 @@ async function deployWebsite(apiBase) {
     ''
   ].join('\n');
   await s3.send(new PutObjectCommand({ Bucket: NAMES.webBucket, Key: 'js/config.js', Body: config, ContentType: TYPES['.js'], CacheControl: 'no-cache' }));
-  return files.length + 1;
+  // The pages load the login helper from /auth/js/auth-refresh.js, which the Auth service serves in
+  // Docker mode (START.bat). The S3 site has no login service yet, so it gets an empty stand-in
+  // instead of a 404 (the test-token box is used there).
+  await s3.send(new PutObjectCommand({
+    Bucket: NAMES.webBucket,
+    Key: 'auth/js/auth-refresh.js',
+    Body: '// The login service is not part of the S3 deployment yet: the pages use the test-token box.\n',
+    ContentType: TYPES['.js'],
+    CacheControl: 'no-cache'
+  }));
+  return files.length + 2;
 }
 
 async function setUpMonitoring() {
