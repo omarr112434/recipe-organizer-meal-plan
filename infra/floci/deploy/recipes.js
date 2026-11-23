@@ -43,8 +43,9 @@ function readDatabaseUrl(project) {
   const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find((text) => text.startsWith('RECIPES_DATABASE_URL='));
   const url = line ? line.slice('RECIPES_DATABASE_URL='.length).trim() : '';
   if (!url || /<[a-z-]+>/.test(url)) {
-    // a fresh clone without the private value: deploy anyway, the Lambda keeps recipes in memory
-    console.log('    note: RECIPES_DATABASE_URL is not set in backend/.env, so the Lambda keeps recipes in memory.');
+    // a fresh clone without the private value: deploy anyway, the planner uses the sample recipes
+    console.log('    note: RECIPES_DATABASE_URL is not set in backend/.env, so the planner uses the sample recipes');
+    console.log('          (the Recipes pages need the database).');
     console.log('          Get the Neon settings privately from Ahmed Shakib to use the real database.');
     return '';
   }
@@ -275,7 +276,7 @@ async function show({ section, item, AWS, deployed }) {
       const secret = await new SecretsManagerClient(AWS).send(new DescribeSecretCommand({ SecretId: RECIPES.secret }));
       item('Secret', `${secret.Name} (the value is never printed)`);
     } catch {
-      item('Secret', 'none: no Neon address in backend/.env, the Lambda keeps recipes in memory');
+      item('Secret', 'none: no Neon address in backend/.env, the planner uses the sample recipes');
     }
   });
 

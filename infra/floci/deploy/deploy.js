@@ -244,7 +244,7 @@ async function waitForFunction(check) {
   throw new Error('The Lambda did not become ready in 2 minutes.');
 }
 
-async function deployFunction(roleArn, codeKey) {
+async function deployFunction(roleArn, codeKey, recipeDatabase) {
   const environment = {
     Variables: {
       NODE_ENV: 'production',
@@ -252,6 +252,9 @@ async function deployFunction(roleArn, codeKey) {
       AUTO_CREATE_TABLES: 'false', // the role may not create tables; this script made them
       RECIPE_SOURCE: 'sample',
       ...recipes.lambdaVariables(), // Recipe Library: RECIPE_SOURCE=library, secret name, photo bucket
+      // Without the Recipe Library's database, its recipes would live only in one Lambda container's
+      // memory, and Floci starts new containers often, so they vanish. Use the sample recipes instead.
+      ...(recipeDatabase ? {} : { RECIPE_SOURCE: 'sample' }),
       AWS_ENDPOINT_URL: ENDPOINT,
       FLOCI_ACCESS_KEY_ID: 'test', // dummy keys for the emulator; real AWS uses the role
       FLOCI_SECRET_ACCESS_KEY: 'test',
@@ -520,7 +523,7 @@ async function main() {
   step('Recipe Library: Neon connection string into Secrets Manager, private photo bucket in S3');
   const dbSecretArn = await recipes.storeDatabaseSecret(secrets, recipes.readDatabaseUrl(PROJECT));
   await recipes.createImageBucket(s3, [SITE_ORIGIN, BROWSER_ENDPOINT, 'http://localhost:8080']);
-  done(`${dbSecretArn || 'no Neon address in backend/.env: recipes kept in memory'}, s3://${recipes.RECIPES.bucket} (private, encrypted)`);
+  done(`${dbSecretArn || 'no Neon address in backend/.env: the planner uses the sample recipes'}, s3://${recipes.RECIPES.bucket} (private, encrypted)`);
 
   step('IAM: Lambda role with least privilege (own tables, own logs, own secrets, own photo folder)');
   const notesKeyArn = await recipes.createNotesKey(AWS); // Recipe Library: KMS key for private notes
@@ -535,7 +538,7 @@ async function main() {
   done(`s3://${NAMES.codeBucket}/${codeKey}`);
 
   step('Lambda: creating or updating the function');
-  const functionArn = await deployFunction(roleArn, codeKey);
+  const functionArn = await deployFunction(roleArn, codeKey, Boolean(dbSecretArn));
   done(functionArn);
 
   if (process.env.SKIP_INVOKE !== '1') {
