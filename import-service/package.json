@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\" \"auth/tests/**/*.test.js\"",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\" \"auth/tests/**/*.test.js\" \"ingredients/tests/**/*.test.js\"",
     "audit": "npm audit --audit-level=high",
     "scan:secrets": "docker run --rm -v \"%cd%/..:/repo\" zricethezav/gitleaks:v8.24.3 detect --source=/repo --config=/repo/import-service/.gitleaks.toml --redact --no-banner",
     "scan:secrets:bash": "docker run --rm -v \"$(pwd)/..:/repo\" zricethezav/gitleaks:v8.24.3 detect --source=/repo --config=/repo/import-service/.gitleaks.toml --redact --no-banner",

@@ -10,6 +10,7 @@ const log = require('./shared/log');
 const { AppError } = require('../auth/backend/errors');
 const authRoutes = require('../auth/backend/routes/auth.routes');
 const adminRoutes = require('../auth/backend/routes/admin.routes');
+const ingredientRoutes = require('../ingredients/backend/routes/ingredients.routes');
 
 function createApp() {
   const app = express();
@@ -68,6 +69,7 @@ function createApp() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/admin/users', adminRoutes);
+  app.use('/api/ingredients', ingredientRoutes);
 
   // The auth pages live under /auth/ (login.html, register.html, admin-users.html...).
   // On the full app, Omar's website (nginx, port 8080) forwards /auth/ and /api/auth/ here,

@@ -24,6 +24,10 @@ const config = {
     verify: Number(env.AUTH_LIMIT_VERIFY) || 20,
     resend: Number(env.AUTH_LIMIT_RESEND) || 10
   },
+  // /api/ingredients (per 15 minutes): the real limit PER USER (one import session uses about
+  // 30 requests), and a high per-address flood guard (a whole lab can share one address).
+  ingredientsLimit: Number(env.INGREDIENTS_LIMIT) || 300,
+  ingredientsIpLimit: Number(env.INGREDIENTS_IP_LIMIT) || 3000,
   // Cookies only over HTTPS. On by default in production; the local Docker setup runs on
   // plain http://localhost, so it sets COOKIE_SECURE=false there.
   cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : env.NODE_ENV === 'production',
