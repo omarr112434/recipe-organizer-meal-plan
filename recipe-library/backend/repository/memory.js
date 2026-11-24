@@ -181,7 +181,8 @@ function create() {
       share.viewCount += 1;
       return {
         title: recipe.title, servings: recipe.servings, steps: copy(recipe.steps), notes: recipe.notes,
-        imageKey: recipe.imageKey || null, updatedAt: recipe.updatedAt, expiresAt: share.expiresAt,
+        imageKey: recipe.imageKey || null, photoLink: recipe.photoLink || null,
+        updatedAt: recipe.updatedAt, expiresAt: share.expiresAt,
         ownerId: recipe.userId, recipeId: recipe.id, // for opening the encrypted notes only
         ingredients: recipe.ingredients.map(({ name, quantity, unit }) => ({ name, quantity, unit }))
       };

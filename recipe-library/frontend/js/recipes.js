@@ -57,7 +57,8 @@ function renderCard(recipe) {
 
   if (recipe.imageUrl) {
     const img = document.createElement('img');
-    img.src = recipe.imageUrl; // a presigned link made by the API, valid 10 minutes
+    img.referrerPolicy = 'no-referrer'; // an imported photo comes from Spoonacular: don't tell it our pages
+    img.src = recipe.imageUrl; // a presigned link made by the API (10 minutes), or the checked Spoonacular link
     img.alt = '';
     img.className = 'recipe-thumb';
     link.append(img);

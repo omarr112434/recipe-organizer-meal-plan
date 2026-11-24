@@ -15,7 +15,7 @@ const logger = require('../../../backend/logger');
 
 const RECIPE_COLUMNS = `
   r.id, r.user_id, r.title, r.title_lower, r.steps, r.notes, r.servings, r.image_key, r.source_url,
-  r.created_at, r.updated_at, r.version,
+  r.photo_link, r.created_at, r.updated_at, r.version,
   COALESCE((SELECT json_agg(json_build_object(
               'ingredientId', i.ingredient_id, 'name', i.name, 'quantity', i.quantity, 'unit', i.unit)
             ORDER BY i.position)
@@ -41,6 +41,7 @@ function toRecipe(row) {
     tagIds: tags.map((tag) => tag.id),
     tags,
     imageKey: row.image_key,
+    photoLink: row.photo_link,
     sourceUrl: row.source_url,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -265,10 +266,11 @@ function create({ databaseUrl, pool: givenPool } = {}) {
       return asUser(recipe.userId, async (db) => {
         await db.query(
           `INSERT INTO recipes (id, user_id, title, steps, notes, servings, image_key, source_url,
-                                created_at, updated_at, version)
-           VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11)`,
+                                photo_link, created_at, updated_at, version)
+           VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12)`,
           [recipe.id, recipe.userId, recipe.title, JSON.stringify(recipe.steps), recipe.notes,
-            recipe.servings, recipe.imageKey || null, recipe.sourceUrl, recipe.createdAt, recipe.updatedAt, recipe.version]
+            recipe.servings, recipe.imageKey || null, recipe.sourceUrl, recipe.photoLink || null,
+            recipe.createdAt, recipe.updatedAt, recipe.version]
         );
         await writeChildren(db, recipe.id, recipe.userId, recipe.ingredients, recipe.tagIds);
         return readRecipe(db, recipe.userId, recipe.id);
@@ -305,10 +307,11 @@ function create({ databaseUrl, pool: givenPool } = {}) {
         const { rowCount } = await db.query(
           `UPDATE recipes
            SET title = $4, steps = $5::jsonb, notes = $6, servings = $7, image_key = $8,
-               source_url = $9, updated_at = greatest($10::timestamptz, created_at), version = version + 1
+               source_url = $9, updated_at = greatest($10::timestamptz, created_at), version = version + 1,
+               photo_link = $11
            WHERE user_id = $1 AND id = $2 AND version = $3`,
           [userId, id, expectedVersion, fields.title, JSON.stringify(fields.steps), fields.notes,
-            fields.servings, fields.imageKey || null, fields.sourceUrl, fields.updatedAt]
+            fields.servings, fields.imageKey || null, fields.sourceUrl, fields.updatedAt, fields.photoLink || null]
         );
         if (rowCount === 0) {
           const exists = await db.query('SELECT 1 FROM recipes WHERE user_id = $1 AND id = $2', [userId, id]);

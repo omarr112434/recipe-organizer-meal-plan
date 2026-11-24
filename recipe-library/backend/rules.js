@@ -31,7 +31,7 @@ const ONE_LINE_CONTROL = /[\u0000-\u001f\u007f]/;
 const INGREDIENT_ID = /^ing-[a-z0-9]+(-[a-z0-9]+)*$/;
 const TAG_NAME = /^[\p{L}\p{N} ]+$/u;
 
-const CREATE_FIELDS = ['title', 'steps', 'notes', 'servings', 'ingredients', 'tagIds', 'sourceUrl'];
+const CREATE_FIELDS = ['title', 'steps', 'notes', 'servings', 'ingredients', 'tagIds', 'sourceUrl', 'imageUrl'];
 const UPDATE_FIELDS = [...CREATE_FIELDS, 'imageKey', 'version'];
 const INGREDIENT_FIELDS = ['ingredientId', 'name', 'quantity', 'unit'];
 
@@ -204,6 +204,21 @@ function sourceUrl(value) {
   return url.toString();
 }
 
+// Photo LINK from the Import service (Ahmed Bassem): only Spoonacular's own picture address, in its
+// exact "/recipes/<id>-<size>.jpg|png" form, so the browser can only ever load a picture from there
+// (no other site, port, password, query, path tricks or tracking pixel). The Import service has
+// already downloaded it once and checked it is a real, clean picture (no GPS/text/links inside);
+// this server never downloads anything itself (no new SSRF risk). The database checks it again.
+const PHOTO_LINK = /^https:\/\/img\.spoonacular\.com\/recipes\/[0-9]{1,10}-[0-9]{2,4}x[0-9]{2,4}\.(jpg|jpeg|png)$/;
+
+function photoLink(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string' || value.length > 200 || !PHOTO_LINK.test(value)) {
+    throw badRequest('imageUrl must be a Spoonacular photo link (https://img.spoonacular.com/recipes/...).');
+  }
+  return value;
+}
+
 function version(value) {
   if (!Number.isInteger(value) || value < 1) {
     throw badRequest('version is required: send the version you loaded, so two edits cannot overwrite each other.');
@@ -229,7 +244,8 @@ function newRecipe(body) {
     servings: servings(body.servings),
     ingredients: ingredients(body.ingredients),
     tagIds: tagIds(body.tagIds),
-    sourceUrl: sourceUrl(body.sourceUrl)
+    sourceUrl: sourceUrl(body.sourceUrl),
+    photoLink: photoLink(body.imageUrl)
   };
 }
 
@@ -248,6 +264,7 @@ function recipeChanges(body) {
   if (has(body, 'ingredients')) changes.ingredients = ingredients(body.ingredients);
   if (has(body, 'tagIds')) changes.tagIds = tagIds(body.tagIds);
   if (has(body, 'sourceUrl')) changes.sourceUrl = sourceUrl(body.sourceUrl);
+  if (has(body, 'imageUrl')) changes.photoLink = photoLink(body.imageUrl); // null removes the photo link
   if (has(body, 'imageKey')) {
     if (body.imageKey !== null && typeof body.imageKey !== 'string') throw badRequest('imageKey must be text or null.');
     changes.imageKey = body.imageKey; // checked against the expected key in the service

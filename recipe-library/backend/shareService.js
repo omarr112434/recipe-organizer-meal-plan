@@ -71,7 +71,8 @@ function createShareService({ repo, images, notes }) {
       steps: recipe.steps,
       // the database returns the owner and recipe ids to the API only, to open the encrypted notes
       notes: await notes.decrypt(recipe.notes, { userId: recipe.ownerId, recipeId: recipe.recipeId }),
-      imageUrl: recipe.imageKey ? await photoForVisitor(recipe.imageKey) : null,
+      // own photo: inside the answer (below); imported photo: its public Spoonacular link (reveals no one)
+      imageUrl: recipe.imageKey ? await photoForVisitor(recipe.imageKey) : (recipe.photoLink || null),
       updatedAt: recipe.updatedAt,
       expiresAt: recipe.expiresAt
     };
