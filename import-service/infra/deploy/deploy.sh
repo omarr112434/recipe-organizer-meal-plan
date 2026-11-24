@@ -7,6 +7,7 @@
 #   Secrets Manager  recipe-organizer/auth      the DB URL, JWT_SECRET, OTP_SECRET (never in Lambda settings)
 #   SES              sender identity            the address the codes are sent from
 #   DynamoDB         AuthRateLimits             shared rate-limit counters (with TTL)
+#   DynamoDB         ImportDrafts               1-hour import drafts (with TTL)
 #   IAM              auth-api-role, auth-cleanup-role   one role per function, only what it needs
 #   CloudWatch Logs  /aws/lambda/auth-api, /aws/lambda/auth-cleanup (14-day retention)
 #   Lambda           auth-api (the Express app), auth-cleanup (daily clean-up)
@@ -21,6 +22,10 @@ REGION="${AWS_REGION:-us-east-1}"
 API_ID="recipeauth"                  # fixed id, so the website can always find the API
 SECRET_NAME="recipe-organizer/auth"
 TABLE="AuthRateLimits"
+DRAFTS_TABLE="ImportDrafts"
+# Where confirmed imports are saved: the Recipe Library API. In Docker mode it is the "api"
+# container on the same network (team07_net) as the Lambda containers.
+RECIPE_LIBRARY_URL="${RECIPE_LIBRARY_URL:-http://api:3000}"
 SES_FROM="${SES_FROM:-no-reply@recipe-organizer.test}"
 RUNTIME="nodejs22.x"
 
@@ -57,6 +62,19 @@ if ! exists aws dynamodb describe-table --table-name "$TABLE"; then
   aws dynamodb wait table-exists --table-name "$TABLE"
 fi
 aws dynamodb update-time-to-live --table-name "$TABLE" \
+  --time-to-live-specification Enabled=true,AttributeName=expiresAt >/dev/null 2>&1 || true
+
+# Import drafts: key (userId, id), so a user can only ever reach their own drafts (no IDOR).
+# TTL deletes a draft after 1 hour (Spoonacular's terms); the code also refuses expired ones.
+say "DynamoDB table $DRAFTS_TABLE"
+if ! exists aws dynamodb describe-table --table-name "$DRAFTS_TABLE"; then
+  aws dynamodb create-table --table-name "$DRAFTS_TABLE" \
+    --attribute-definitions AttributeName=userId,AttributeType=S AttributeName=id,AttributeType=S \
+    --key-schema AttributeName=userId,KeyType=HASH AttributeName=id,KeyType=RANGE \
+    --billing-mode PAY_PER_REQUEST >/dev/null
+  aws dynamodb wait table-exists --table-name "$DRAFTS_TABLE"
+fi
+aws dynamodb update-time-to-live --table-name "$DRAFTS_TABLE" \
   --time-to-live-specification Enabled=true,AttributeName=expiresAt >/dev/null 2>&1 || true
 
 # -------------------------------------------------------------------------------- 3. Secrets Manager
@@ -101,9 +119,10 @@ done
 # ------------------------------------------------------------------------------------------ 6. Lambda
 say "Packaging the code (no .env, no tests: they are not in this image)"
 rm -f /tmp/auth.zip
-zip -qr /tmp/auth.zip src auth/backend auth/frontend node_modules package.json
+zip -qr /tmp/auth.zip src auth/backend auth/frontend ingredients/backend ingredients/frontend \
+  import/backend import/frontend node_modules package.json
 
-ENV_VARS="Variables={NODE_ENV=production,SECRET_ID=$SECRET_NAME,RATE_LIMIT_TABLE=$TABLE,SES_FROM=$SES_FROM,COOKIE_SECURE=${COOKIE_SECURE:-false},TRUST_PROXY=1,CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8080}}"
+ENV_VARS="Variables={NODE_ENV=production,SECRET_ID=$SECRET_NAME,RATE_LIMIT_TABLE=$TABLE,IMPORT_DRAFTS_TABLE=$DRAFTS_TABLE,RECIPE_LIBRARY_URL=$RECIPE_LIBRARY_URL,SES_FROM=$SES_FROM,COOKIE_SECURE=${COOKIE_SECURE:-false},TRUST_PROXY=1,CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8080}}"
 
 deploy_fn() { # name handler role timeout
   say "Lambda $1"
@@ -119,7 +138,8 @@ deploy_fn() { # name handler role timeout
   fi
   aws lambda wait function-active-v2 --function-name "$1"
 }
-deploy_fn auth-api src/lambda.handler auth-api-role 15
+# 25 s: an import waits for Spoonacular (up to 10 s) and the Recipe Library (up to 8 s)
+deploy_fn auth-api src/lambda.handler auth-api-role 25
 deploy_fn auth-cleanup src/cleanup.handler auth-cleanup-role 60
 FN_ARN="arn:aws:lambda:$REGION:$ACCOUNT:function:auth-api"
 
@@ -137,17 +157,38 @@ fi
 # Only these routes reach the code. Any other method or path is answered 404 by the gateway itself.
 ROUTES=(
   "GET /api/import-service/health"
+  # login (auth)
   "POST /api/auth/{proxy+}"
+  "GET /api/auth/me"
   "GET /api/admin/users"
   "PATCH /api/admin/users/{id}/role"
   "DELETE /api/admin/users/{id}"
   "GET /auth/{proxy+}"
+  # ingredient dictionary (any logged-in user) and its admin page (admins only, checked in the code)
+  "GET /api/ingredients"
+  "GET /api/ingredients/options"
+  "POST /api/ingredients/normalize"
+  "GET /api/admin/ingredients"
+  "POST /api/admin/ingredients"
+  "PATCH /api/admin/ingredients/{id}"
+  "DELETE /api/admin/ingredients/{id}"
+  "POST /api/admin/ingredients/{id}/aliases"
+  "DELETE /api/admin/ingredients/{id}/aliases/{alias}"
+  "GET /ingredients/{proxy+}"
+  # recipe import
+  "POST /api/import"
+  "GET /api/import/drafts/{id}"
+  "PATCH /api/import/drafts/{id}"
+  "DELETE /api/import/drafts/{id}"
+  "POST /api/import/drafts/{id}/confirm"
+  "GET /import/{proxy+}"
 )
-EXISTING="$(aws apigatewayv2 get-routes --api-id "$API_ID" --query 'Items[].RouteKey' --output text)"
+# one route per line, compared whole (so "GET /api/ingredients" is not mistaken for ".../options")
+EXISTING="$(aws apigatewayv2 get-routes --api-id "$API_ID" --query 'Items[].RouteKey' --output text | tr '\t' '\n')"
 for route in "${ROUTES[@]}"; do
-  case "$EXISTING" in *"$route"*) ;; *)
-    aws apigatewayv2 create-route --api-id "$API_ID" --route-key "$route" --target "integrations/$INTEGRATION_ID" >/dev/null ;;
-  esac
+  if ! printf '%s\n' "$EXISTING" | grep -qxF "$route"; then
+    aws apigatewayv2 create-route --api-id "$API_ID" --route-key "$route" --target "integrations/$INTEGRATION_ID" >/dev/null
+  fi
 done
 
 # throttling at the front door: at most 20 requests/second on average, bursts of 50
@@ -186,6 +227,8 @@ filter TokenTheft    '{ $.type = "security" && $.event = "refresh_reuse_detected
 filter Forbidden     '{ $.type = "security" && $.event = "forbidden" }'
 filter RateLimited   '{ $.type = "security" && $.event = "rate_limited" }'
 filter ServerErrors  '{ $.level = "error" && $.msg = "unhandled error" }'
+filter BlockedImports '{ $.type = "security" && $.event = "import_blocked" }'
+filter LimitedImports '{ $.type = "security" && $.event = "import_limited" }'
 
 alarm() { # name metric threshold description
   aws cloudwatch put-metric-alarm --alarm-name "$1" --alarm-description "$4" --namespace "$NS" \
@@ -196,5 +239,7 @@ alarm auth-brute-force   FailedLogins 10 "10+ wrong passwords in 5 minutes: poss
 alarm auth-token-theft   TokenTheft   1  "A refresh token was reused: a session was probably stolen"
 alarm auth-server-errors ServerErrors 5  "5+ server errors in 5 minutes"
 alarm auth-forbidden     Forbidden    20 "20+ forbidden requests in 5 minutes: someone probing admin routes"
+alarm import-ssrf-probe  BlockedImports 3 "3+ blocked import links in 5 minutes: someone trying to reach private addresses (SSRF)"
+alarm import-quota-abuse LimitedImports 10 "10+ refused imports in 5 minutes: someone trying to use up the Spoonacular quota"
 
 say "Done. Auth API: http://$API_ID.execute-api.localhost.floci.io:4566  (website: http://localhost:8080/auth/login.html)"

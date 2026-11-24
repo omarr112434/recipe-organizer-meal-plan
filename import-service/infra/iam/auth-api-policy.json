@@ -21,6 +21,12 @@
       "Resource": "arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/AuthRateLimits"
     },
     {
+      "Sid": "ImportDraftsOnly",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
+      "Resource": "arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/ImportDrafts"
+    },
+    {
       "Sid": "WriteOnlyOurOwnLogs",
       "Effect": "Allow",
       "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],

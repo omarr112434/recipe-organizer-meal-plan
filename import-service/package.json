@@ -15,6 +15,7 @@
     "db:check:auth": "node auth/db/check-protections.js",
     "db:check:ingredients": "node ingredients/db/check-protections.js",
     "check": "npm run audit && npm test",
+    "check:website": "node infra/check-website.js",
     "make-admin": "node auth/scripts/make-admin.js"
   },
   "engines": {
