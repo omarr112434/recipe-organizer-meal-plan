@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ingredients | Recipe Organizer</title>
+    <link rel="stylesheet" href="/auth/css/auth.css">
+    <link rel="stylesheet" href="/import/css/import.css">
+    <link rel="icon" href="/auth/img/logo.svg" type="image/svg+xml">
+    <script src="/auth/js/auth-refresh.js"></script>
+</head>
+<body data-requires-login>
+<header class="top-bar">
+    <a class="brand" href="/index.html">
+        <img src="/auth/img/logo.svg" alt="">
+        Recipe Organizer
+    </a>
+    <span class="badge">Admin</span>
+</header>
+
+<main class="work-page">
+    <!-- Add a new ingredient -->
+    <section class="panel">
+        <span class="card-tab">Pantry dictionary</span>
+        <div class="admin-top">
+            <h2>Add an ingredient</h2>
+            <button id="logout-button" type="button" class="button-link">Log out</button>
+        </div>
+        <form id="create-form" class="row" novalidate>
+            <div class="grow">
+                <label for="new-name">Name</label>
+                <input id="new-name" maxlength="60" placeholder="e.g. Leek" required>
+            </div>
+            <div>
+                <label for="new-unit">Usual unit</label>
+                <select id="new-unit" class="unit-select"></select>
+            </div>
+            <div>
+                <label for="new-category">Category</label>
+                <select id="new-category" class="category-select"></select>
+            </div>
+            <div class="grow">
+                <label for="new-aliases">Other names (comma separated)</label>
+                <input id="new-aliases" maxlength="600" placeholder="leeks, baby leek">
+            </div>
+            <button type="submit" class="button-small">Add</button>
+        </form>
+        <p id="create-message" class="error" role="alert"></p>
+    </section>
+
+    <!-- The list -->
+    <section class="panel">
+        <span class="card-tab">Ingredients</span>
+        <form id="search-form" class="search-row" role="search">
+            <label for="search" class="visually-hidden">Search ingredients</label>
+            <input id="search" type="search" maxlength="40" placeholder="Search by name or other name">
+            <label for="filter-category" class="visually-hidden">Category</label>
+            <select id="filter-category" class="category-select"><option value="">All categories</option></select>
+            <button type="submit" class="button-small">Search</button>
+        </form>
+
+        <p id="message" class="error" role="alert"></p>
+
+        <div class="table-scroll">
+            <table class="users-table">
+                <thead>
+                <tr><th>Name</th><th>Unit</th><th>Category</th><th>Other names</th><th></th></tr>
+                </thead>
+                <tbody id="ingredient-body"></tbody>
+            </table>
+        </div>
+
+        <div class="pager">
+            <button id="prev-page" type="button" class="button-small">Previous</button>
+            <span id="page-info"></span>
+            <button id="next-page" type="button" class="button-small">Next</button>
+        </div>
+    </section>
+</main>
+
+<script src="/import/js/api.js"></script>
+<script src="js/admin-ingredients.js"></script>
+</body>
+</html>

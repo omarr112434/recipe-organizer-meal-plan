@@ -11,6 +11,7 @@ const { AppError } = require('../auth/backend/errors');
 const authRoutes = require('../auth/backend/routes/auth.routes');
 const adminRoutes = require('../auth/backend/routes/admin.routes');
 const ingredientRoutes = require('../ingredients/backend/routes/ingredients.routes');
+const adminIngredientRoutes = require('../ingredients/backend/routes/admin-ingredients.routes');
 
 function createApp() {
   const app = express();
@@ -44,8 +45,13 @@ function createApp() {
   });
   // "upgrade-insecure-requests" makes the browser load CSS/images over https. Locally everything
   // is plain http, so it is only switched on when the app runs on https (COOKIE_SECURE=true).
-  app.use('/auth', helmet({
-    contentSecurityPolicy: { directives: { upgradeInsecureRequests: config.cookieSecure ? [] : null } }
+  // Clickjacking: our pages may never be shown inside a frame, not even by our own site
+  // (DENY / frame-ancestors 'none', the same rule the website's nginx sends).
+  app.use(['/auth', '/ingredients'], helmet({
+    frameguard: { action: 'deny' },
+    contentSecurityPolicy: {
+      directives: { upgradeInsecureRequests: config.cookieSecure ? [] : null, frameAncestors: ["'none'"] }
+    }
   }));
 
   // only our frontend may call this API from a browser; credentials = the refresh-token cookie (1d)
@@ -56,7 +62,7 @@ function createApp() {
     allowedHeaders: ['Content-Type', 'Authorization']
   }));
 
-  app.use(express.json({ limit: '20kb' }));
+  app.use(express.json({ limit: '20kb' })); // DoS: small request bodies only
   app.use(cookieParser()); // reads the httpOnly cookies (trusted device, refresh token)
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -70,11 +76,14 @@ function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/admin/users', adminRoutes);
   app.use('/api/ingredients', ingredientRoutes);
+  app.use('/api/admin/ingredients', adminIngredientRoutes);
 
   // The auth pages live under /auth/ (login.html, register.html, admin-users.html...).
   // On the full app, Omar's website (nginx, port 8080) forwards /auth/ and /api/auth/ here,
   // so pages, API and cookies all share ONE address.
   app.use('/auth', express.static(path.join(__dirname, '..', 'auth', 'frontend'), { index: false }));
+  // admin dictionary page (/ingredients/admin-ingredients.html)
+  app.use('/ingredients', express.static(path.join(__dirname, '..', 'ingredients', 'frontend'), { index: false }));
 
   // unknown route: same JSON error shape as the rest of the API
   app.use((req, res) => {

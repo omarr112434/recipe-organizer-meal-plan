@@ -13,6 +13,7 @@
     "scan:secrets:bash": "docker run --rm -v \"$(pwd)/..:/repo\" zricethezav/gitleaks:v8.24.3 detect --source=/repo --config=/repo/import-service/.gitleaks.toml --redact --no-banner",
     "hooks:install": "node -e \"const fs=require('fs'),p=require('path');const d=p.join(require('child_process').execSync('git rev-parse --git-path hooks').toString().trim());fs.copyFileSync('scripts/pre-commit',p.join(d,'pre-commit'));fs.chmodSync(p.join(d,'pre-commit'),0o755);console.log('pre-commit secret scan installed')\"",
     "db:check:auth": "node auth/db/check-protections.js",
+    "db:check:ingredients": "node ingredients/db/check-protections.js",
     "check": "npm run audit && npm test",
     "make-admin": "node auth/scripts/make-admin.js"
   },
