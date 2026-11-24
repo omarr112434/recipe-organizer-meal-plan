@@ -165,3 +165,21 @@ test('R11 a token signed with "alg": "none" is refused', async () => {
   const res = await post('/logout-all', {}, { token: `${header}.${body}.` });
   assert.strictEqual(res.status, 401);
 });
+
+test('R12 profile: your OWN name/email/role (never the password hash); no token -> 401; deleted account -> 404', async () => {
+  const me = await makeUserAndLogin('profile');
+  const get = (token) => fetch(`${base}/api/auth/me`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+  const res = await get(me.data.accessToken);
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.headers.get('cache-control'), 'no-store');
+  const { user } = await res.json();
+  assert.deepStrictEqual(user, { displayName: 'Session Test', email: emailFor('profile'), role: 'user' });
+
+  assert.strictEqual((await get()).status, 401);
+  // a token for an account that doesn't exist (or was deleted): 404, nothing else
+  const ghost = jwt.sign({ role: 'user' }, config.jwtSecret, { subject: crypto.randomUUID(), expiresIn: '5m', algorithm: 'HS256' });
+  assert.strictEqual((await get(ghost)).status, 404);
+  const notAnId = jwt.sign({ role: 'user' }, config.jwtSecret, { subject: "x' OR '1'='1", expiresIn: '5m', algorithm: 'HS256' });
+  assert.strictEqual((await get(notAnId)).status, 404);
+});

@@ -15,8 +15,20 @@ function showStep(step) {
   }
 }
 
+// The page the user wanted before logging in (?next=/planner.html). OPEN REDIRECT guard: only a
+// path on THIS site is accepted ("/x", never "//evil.com", "/\evil.com" or "https://evil.com").
+function nextPage() {
+  const next = new URLSearchParams(window.location.search).get('next') || '';
+  return /^\/(?![/\\])[A-Za-z0-9/_.-]*(\?[A-Za-z0-9=&%_.-]*)?$/.test(next) && !next.startsWith('/auth/login') ? next : null;
+}
+
 function loggedIn(data) {
   saveAccessToken(data.accessToken);
+  const next = nextPage();
+  if (next) {
+    window.location.replace(next);
+    return;
+  }
   showText(document.querySelector('#done-info'), `Welcome back, ${data.user.email}.`);
   // Only a shortcut: the admin page itself is protected by the backend (403 for non-admins).
   document.querySelector('#admin-link').hidden = data.user.role !== 'admin';

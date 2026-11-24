@@ -19,7 +19,8 @@ const config = {
   authLimits: {
     register: Number(env.AUTH_LIMIT_REGISTER) || 10,
     login: Number(env.AUTH_LIMIT_LOGIN) || 20,
-    refresh: Number(env.AUTH_LIMIT_REFRESH) || 60,
+    // every open tab renews its login (no password check, cheap): 200 covers a shared lab Wi-Fi
+    refresh: Number(env.AUTH_LIMIT_REFRESH) || 200,
     verify: Number(env.AUTH_LIMIT_VERIFY) || 20,
     resend: Number(env.AUTH_LIMIT_RESEND) || 10
   },

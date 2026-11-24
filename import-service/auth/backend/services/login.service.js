@@ -9,7 +9,7 @@ const devicesRepo = require('../repositories/devices.repo');
 const passwords = require('./password');
 const codes = require('./codes');
 const tokens = require('./tokens');
-const mailer = require('./mailer');
+const { sendCode, sendCodeQuietly } = require('./email-codes');
 const sessions = require('./session.service');
 const { AppError } = require('../errors');
 const { securityEvent } = require('../security-log');
@@ -18,37 +18,16 @@ const LOGIN = 'login';
 const MAX_FAILURES = 5;        // wrong passwords allowed...
 const LOCK_MINUTES = 15;       // ...in this many minutes, then the email is locked
 const TRUST_DAYS = 2;          // "trust this device" lasts 2 days
-const RESEND_GAP_SECONDS = 60;
-const RESEND_MAX = 5;          // max codes in 5 minutes
 
 // One answer for unknown email AND wrong password (no hint which one was wrong).
 const BAD_LOGIN = new AppError(401, 'INVALID_LOGIN', 'Email or password is wrong.');
 const BAD_CODE = new AppError(400, 'INVALID_CODE', 'The code is wrong or has expired.');
 
-async function sendLoginCode(user) {
-  const stats = await codesRepo.recentStats(user.id, LOGIN, 5);
-  if (stats.last_sent && (Date.now() - new Date(stats.last_sent).getTime()) / 1000 < RESEND_GAP_SECONDS) {
-    throw new AppError(429, 'TOO_MANY_CODES', 'Please wait a minute before asking for a new code.', RESEND_GAP_SECONDS);
-  }
-  if (stats.count >= RESEND_MAX) {
-    throw new AppError(429, 'TOO_MANY_CODES', 'Too many codes. Please wait 5 minutes.', 300);
-  }
-  const code = codes.makeCode();
-  await codesRepo.replaceCode({
-    userId: user.id,
-    purpose: LOGIN,
-    codeHash: codes.hashCode(code, user.id, LOGIN),
-    minutes: codes.CODE_MINUTES
-  });
-  await mailer.sendLoginCode(user.email, code, codes.CODE_MINUTES);
-}
-
-// What a successful login returns (the controller turns it into the HTTP answer + cookies).
+// Records the success and logs the user in (the controller turns it into the HTTP answer + cookies).
 async function finishLogin(user, reason, ip, userAgent) {
   await attemptsRepo.record({ email: user.email, userId: user.id, ip, success: true, reason });
   securityEvent('login', { email: user.email, outcome: reason, ip });
-  const session = await sessions.startSession(user.id, userAgent); // refresh token (1d)
-  return { accessToken: tokens.signAccessToken(user), expiresIn: tokens.ACCESS_MINUTES * 60, user, ...session };
+  return sessions.logIn(user, userAgent);
 }
 
 // STEP 1: email + password.
@@ -88,13 +67,10 @@ async function login({ email, password }, { ip, deviceCookie, userAgent }) {
 
   // Send a code. If one was sent less than a minute ago we don't send another (no inbox spam),
   // but the user can still continue with the code that is already in their inbox.
-  let message = 'We sent a 6-digit code to your email.';
-  try {
-    await sendLoginCode(publicUser);
-  } catch (error) {
-    if (error.code !== 'TOO_MANY_CODES') throw error;
-    message = 'We already sent you a code a moment ago. Please use the code in your email.';
-  }
+  const sent = await sendCodeQuietly(user.id, user.email, LOGIN);
+  const message = sent
+    ? 'We sent a 6-digit code to your email.'
+    : 'We already sent you a code a moment ago. Please use the code in your email.';
   await attemptsRepo.record({ email, userId: user.id, ip, success: false, reason: 'code_sent' });
   return { mfaToken: tokens.signMfaToken(user.id), message };
 }
@@ -131,7 +107,7 @@ async function verifyLoginCode({ mfaToken, code, trustDevice }, { ip, userAgent 
 async function resendLoginCode({ mfaToken }) {
   const user = await usersRepo.findById(tokens.readMfaToken(mfaToken));
   if (!user) throw BAD_CODE;
-  await sendLoginCode(user);
+  await sendCode(user.id, user.email, LOGIN);
   return 'We sent a new code to your email.';
 }
 

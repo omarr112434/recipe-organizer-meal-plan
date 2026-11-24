@@ -54,10 +54,25 @@ class DynamoStore {
 }
 
 // limit('login', 20, 15) = at most 20 requests per IP every 15 minutes on this route.
+//   Used BEFORE login (there is no user yet), and as a high "flood guard" in front of the
+//   logged-in routes.
 function limit(name, max, minutes) {
+  return makeLimiter(name, max, minutes);
+}
+
+// limitPerUser('ingredients', 300, 15) = at most 300 requests per USER every 15 minutes.
+//   Used AFTER requireAuth: the user id comes from the signed token. Counting per user (not per
+//   address) means people sharing one Wi-Fi (a university lab = one address for everyone) don't
+//   use up each other's allowance, while one abusive account is still stopped.
+function limitPerUser(name, max, minutes) {
+  return makeLimiter(name, max, minutes, (req) => `user:${req.user.id}`);
+}
+
+function makeLimiter(name, max, minutes, keyGenerator) {
   return rateLimit({
     windowMs: minutes * 60 * 1000,
     limit: max,
+    ...(keyGenerator ? { keyGenerator } : {}), // default: the client address (req.ip)
     // No RateLimit headers: they would tell an attacker exactly how many tries are left.
     // Only a blocked request is told when to come back (Retry-After, below).
     standardHeaders: false,
@@ -66,9 +81,9 @@ function limit(name, max, minutes) {
     passOnStoreError: false, // if the counter table is down, refuse rather than allow unlimited tries
     // req.ip is already the checked client address (see the IP step in src/app.js), so the
     // library's own X-Forwarded-For checks are not needed.
-    validate: { xForwardedForHeader: false, trustProxy: false },
+    validate: { xForwardedForHeader: false, trustProxy: false, keyGeneratorIpFallback: false },
     handler: (req, res) => {
-      securityEvent('rate_limited', { route: name, ip: req.ip });
+      securityEvent('rate_limited', { route: name, ip: req.ip, userId: req.user ? req.user.id : null });
       const reset = req.rateLimit && req.rateLimit.resetTime;
       const seconds = reset ? Math.max(1, Math.ceil((new Date(reset).getTime() - Date.now()) / 1000)) : minutes * 60;
       res.set('Retry-After', String(seconds));
@@ -77,4 +92,4 @@ function limit(name, max, minutes) {
   });
 }
 
-module.exports = { limit };
+module.exports = { limit, limitPerUser };

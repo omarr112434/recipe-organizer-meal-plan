@@ -31,6 +31,7 @@ async function authApi(path, body) {
 function saveAccessToken(token) {
   try {
     sessionStorage.setItem('authToken', token);
+    sessionStorage.removeItem('profileInitials'); // a new login: the menu circle reloads the name
   } catch {
     // storage blocked (private mode): the user will have to log in again on reload
   }

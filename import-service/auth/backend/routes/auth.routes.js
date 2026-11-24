@@ -3,7 +3,7 @@ const express = require('express');
 const controller = require('../controllers/auth.controller');
 const config = require('../../../src/shared/config');
 const { requireAuth } = require('../middleware/require-auth');
-const { limit } = require('../rate-limit'); // per-IP limits (DynamoDB on Lambda, memory on a PC)
+const { limit, limitPerUser } = require('../rate-limit'); // counters in DynamoDB on Lambda, memory on a PC
 
 // Only JSON bodies are accepted on these routes (415 otherwise, same as the labs).
 function requireJson(req, res, next) {
@@ -33,5 +33,9 @@ router.post('/login/resend', limit('login_resend', limits.resend, 15), requireJs
 router.post('/refresh', limit('refresh', limits.refresh, 15), requireJson, controller.refresh);
 router.post('/logout', requireJson, controller.logout);
 router.post('/logout-all', requireJson, requireAuth, controller.logoutAll);
+
+// profile (only your own: the user id is read from the signed token).
+// Per-address flood guard, then the limit per user (shared Wi-Fi users don't block each other).
+router.get('/me', limit('profile-ip', 3000, 15), requireAuth, limitPerUser('profile', 300, 15), controller.me);
 
 module.exports = router;
