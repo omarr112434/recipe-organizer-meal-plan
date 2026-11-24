@@ -28,6 +28,15 @@ const config = {
   // 30 requests), and a high per-address flood guard (a whole lab can share one address).
   ingredientsLimit: Number(env.INGREDIENTS_LIMIT) || 300,
   ingredientsIpLimit: Number(env.INGREDIENTS_IP_LIMIT) || 3000,
+  // Recipe imports (Spoonacular free plan = 50 calls/day for the whole app).
+  importLimits: {
+    perUserPerHour: Number(env.IMPORT_LIMIT_USER_HOUR) || 5,
+    perDay: Number(env.IMPORT_LIMIT_DAY) || 45
+  },
+  // DynamoDB table for import drafts (TTL 1 hour). Empty = in memory (PC / tests only).
+  importDraftsTable: env.IMPORT_DRAFTS_TABLE || '',
+  // Where the Recipe Library API runs (Omar's backend). Confirmed imports are saved there.
+  recipeLibraryUrl: (env.RECIPE_LIBRARY_URL || 'http://localhost:3000').replace(/\/+$/, ''),
   // Cookies only over HTTPS. On by default in production; the local Docker setup runs on
   // plain http://localhost, so it sets COOKIE_SECURE=false there.
   cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : env.NODE_ENV === 'production',
@@ -95,6 +104,10 @@ config.check = function check() {
     if (!url) continue; // optional until the database step
     if (!/^postgres(ql)?:\/\//.test(url)) problems.push(`${name} must be a postgres:// URL.`);
     if (!/sslmode=(require|verify-full)/.test(url)) problems.push(`${name} must use sslmode=require (encrypted connection to Neon).`);
+  }
+  // only a fixed http(s) address from settings, never from a request (no SSRF through this)
+  if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(config.recipeLibraryUrl)) {
+    problems.push('RECIPE_LIBRARY_URL must be like http://localhost:3000 (no path).');
   }
   if (config.authDatabaseUrl && config.authDatabaseUrl === config.ingredientsDatabaseUrl) {
     problems.push('AUTH_DATABASE_URL and INGREDIENTS_DATABASE_URL must be different databases/users.');

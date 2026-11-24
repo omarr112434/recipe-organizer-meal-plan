@@ -12,6 +12,7 @@ const authRoutes = require('../auth/backend/routes/auth.routes');
 const adminRoutes = require('../auth/backend/routes/admin.routes');
 const ingredientRoutes = require('../ingredients/backend/routes/ingredients.routes');
 const adminIngredientRoutes = require('../ingredients/backend/routes/admin-ingredients.routes');
+const importRoutes = require('../import/backend/routes/import.routes');
 
 function createApp() {
   const app = express();
@@ -53,6 +54,18 @@ function createApp() {
       directives: { upgradeInsecureRequests: config.cookieSecure ? [] : null, frameAncestors: ["'none'"] }
     }
   }));
+  // The import page also shows the recipe photo, so it may load pictures from Spoonacular's
+  // picture server, and ONLY from there (every other outside image is still blocked).
+  app.use('/import', helmet({
+    frameguard: { action: 'deny' },
+    contentSecurityPolicy: {
+      directives: {
+        upgradeInsecureRequests: config.cookieSecure ? [] : null,
+        frameAncestors: ["'none'"],
+        imgSrc: ["'self'", 'data:', 'https://img.spoonacular.com']
+      }
+    }
+  }));
 
   // only our frontend may call this API from a browser; credentials = the refresh-token cookie (1d)
   app.use(cors({
@@ -62,7 +75,10 @@ function createApp() {
     allowedHeaders: ['Content-Type', 'Authorization']
   }));
 
-  app.use(express.json({ limit: '20kb' })); // DoS: small request bodies only
+  // DoS: small request bodies only. A full recipe draft (30 steps x 500 chars + 40 ingredients)
+  // needs more room, so ONLY the import routes get 64 kb; everything else stays at 20 kb.
+  app.use('/api/import', express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '20kb' }));
   app.use(cookieParser()); // reads the httpOnly cookies (trusted device, refresh token)
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -77,12 +93,14 @@ function createApp() {
   app.use('/api/admin/users', adminRoutes);
   app.use('/api/ingredients', ingredientRoutes);
   app.use('/api/admin/ingredients', adminIngredientRoutes);
+  app.use('/api/import', importRoutes);
 
   // The auth pages live under /auth/ (login.html, register.html, admin-users.html...).
   // On the full app, Omar's website (nginx, port 8080) forwards /auth/ and /api/auth/ here,
   // so pages, API and cookies all share ONE address.
   app.use('/auth', express.static(path.join(__dirname, '..', 'auth', 'frontend'), { index: false }));
-  // admin dictionary page (/ingredients/admin-ingredients.html)
+  // import page (/import/import.html) and admin dictionary page (/ingredients/admin-ingredients.html)
+  app.use('/import', express.static(path.join(__dirname, '..', 'import', 'frontend'), { index: false }));
   app.use('/ingredients', express.static(path.join(__dirname, '..', 'ingredients', 'frontend'), { index: false }));
 
   // unknown route: same JSON error shape as the rest of the API

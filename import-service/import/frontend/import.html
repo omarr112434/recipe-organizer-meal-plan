@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Import a recipe | Recipe Organizer</title>
+    <link rel="stylesheet" href="/auth/css/auth.css">
+    <link rel="stylesheet" href="css/import.css">
+    <link rel="icon" href="/auth/img/logo.svg" type="image/svg+xml">
+    <script src="/auth/js/auth-refresh.js"></script>
+</head>
+<body data-requires-login>
+<header class="top-bar">
+    <a class="brand" href="/index.html">
+        <img src="/auth/img/logo.svg" alt="">
+        Recipe Organizer
+    </a>
+    <button id="logout-button" type="button" class="button-link">Log out</button>
+</header>
+
+<main class="work-page">
+    <!-- Step 1: paste a link -->
+    <section class="panel">
+        <span class="card-tab">Import</span>
+        <h2>Bring a recipe in from any website</h2>
+        <p class="lead">Paste the link of a recipe page. You can check and fix everything before it is saved.</p>
+        <form id="link-form" class="row" novalidate>
+            <div class="grow">
+                <label for="link">Recipe link</label>
+                <input id="link" type="url" maxlength="2000" placeholder="https://www.allrecipes.com/recipe/..." required>
+            </div>
+            <button type="submit" class="button-small">Read recipe</button>
+        </form>
+        <p class="hint">Up to 5 imports per hour. Only https:// links to public websites.</p>
+        <p id="link-message" class="error" role="alert"></p>
+    </section>
+
+    <!-- Step 2: check and fix the draft -->
+    <section id="draft-panel" class="panel" hidden>
+        <span class="card-tab">Check before saving</span>
+        <p id="source-line" class="source-line"></p>
+        <figure id="photo-box" class="photo-box" hidden>
+            <img id="photo" alt="Photo of the recipe" referrerpolicy="no-referrer">
+            <button id="remove-photo" type="button" class="button-small">Remove photo</button>
+            <figcaption class="hint">Saved with the recipe after a safety check. You can replace it with your own photo later.</figcaption>
+        </figure>
+        <div id="warnings" class="notice" hidden><ul id="warning-list"></ul></div>
+
+        <div class="row">
+            <div class="grow">
+                <label for="title">Title</label>
+                <input id="title" maxlength="100">
+            </div>
+            <div>
+                <label for="servings">Servings (1-20)</label>
+                <input id="servings" type="number" min="1" max="20" step="1">
+            </div>
+        </div>
+
+        <h3>Ingredients</h3>
+        <p class="hint">Every ingredient must match one from our list, so the shopping list can add them up. Start typing to search.</p>
+        <div id="ingredient-list"></div>
+        <datalist id="ingredient-names"></datalist>
+        <button id="add-ingredient" type="button" class="button-small">+ Add ingredient</button>
+
+        <h3>Steps</h3>
+        <div id="step-list"></div>
+        <button id="add-step" type="button" class="button-small">+ Add step</button>
+
+        <label for="notes">Notes</label>
+        <textarea id="notes" maxlength="1000"></textarea>
+
+        <p id="expiry" class="hint"></p>
+        <p id="draft-message" class="error" role="alert"></p>
+        <div class="actions">
+            <button id="save-recipe" type="button" class="button-primary">Save to my recipes</button>
+            <button id="save-draft" type="button" class="button-small">Save changes</button>
+            <button id="discard" type="button" class="button-danger">Discard</button>
+        </div>
+    </section>
+
+    <!-- Step 3: done -->
+    <section id="done-panel" class="panel" hidden>
+        <span class="card-tab">Saved</span>
+        <h2>The recipe is in your library</h2>
+        <p class="success">You can now add it to your week in the meal planner.</p>
+        <div class="actions">
+            <a class="button-small" href="/planner.html">Open the meal planner</a>
+            <button id="import-another" type="button" class="button-small">Import another</button>
+        </div>
+    </section>
+</main>
+
+<script src="js/api.js"></script>
+<script src="js/import.js"></script>
+</body>
+</html>
