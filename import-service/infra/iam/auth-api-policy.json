@@ -27,6 +27,12 @@
       "Resource": "arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/ImportDrafts"
     },
     {
+      "Sid": "SendImportJobsOnly",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:${REGION}:${ACCOUNT}:recipe-import-queue"
+    },
+    {
       "Sid": "WriteOnlyOurOwnLogs",
       "Effect": "Allow",
       "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],

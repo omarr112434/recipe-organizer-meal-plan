@@ -84,12 +84,20 @@ async function main() {
   record('E2', 'Ingredient search finds "egg"', '200 + Egg', `${res.status} ${(res.data?.ingredients || []).map((i) => i.name).slice(0, 3).join('/')}`,
     res.status === 200 && res.data.ingredients.some((i) => i.id === 'ing-egg'));
 
-  // E3 import a real recipe link (SSRF checks -> Spoonacular -> normalizer -> DynamoDB draft)
+  // E3 import a real recipe link: SSRF checks -> job on the SQS queue (202, "reading") -> the
+  // import-worker Lambda reads it with Spoonacular -> the draft becomes "draft". Asks every 2 s.
   res = await site('POST', '/api/import', { auth: aliceToken, json: { url: RECIPE_LINK } });
-  const draft = res.data?.draft;
-  record('E3', 'Import a real recipe link -> draft', '201 + draft', `${res.status} ${draft ? `"${draft.title}", ${draft.ingredients.length} ingredients` : res.text.slice(0, 120)}`,
-    res.status === 201 && draft);
-  if (!draft) return finish(cleanup);
+  const accepted = res.status;
+  let draft = res.data?.draft;
+  for (let i = 0; draft && draft.status === 'reading' && i < 30; i += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 2000); });
+    draft = (await site('GET', `/api/import/drafts/${draft.id}`, { auth: aliceToken })).data?.draft;
+  }
+  const ready = draft && draft.status === 'draft';
+  record('E3', 'Import a real recipe link (queue -> worker) -> draft', '202 then a ready draft',
+    `${accepted} then ${draft ? `${draft.status}${ready ? `, "${draft.title}", ${draft.ingredients.length} ingredients` : ''}` : res.text.slice(0, 120)}`,
+    [201, 202].includes(accepted) && ready);
+  if (!ready) return finish(cleanup);
 
   // E4 the user fixes the draft: keep the recognised ingredients, choose servings
   const matched = draft.ingredients.filter((item) => item.ingredientId)

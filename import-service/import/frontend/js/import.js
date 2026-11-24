@@ -174,6 +174,32 @@ function busy(button, on) {
   button.disabled = on;
 }
 
+// With the import queue the server answers at once with a draft that says "reading": the worker reads
+// the page in the background. Ask every 2 seconds until it is ready ("draft") or could not be read
+// ("failed"); give up after 60 seconds (the draft stays saved, a page reload asks again).
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+async function waitUntilRead(found) {
+  let current = found;
+  try { sessionStorage.setItem(DRAFT_KEY, current.id); } catch { /* storage blocked */ }
+  for (let waited = 0; current.status === 'reading' && waited < 60000; waited += 2000) {
+    showText($('#link-message'), 'Reading the recipe... this takes a few seconds.');
+    await sleep(2000);
+    current = (await api('GET', `/api/import/drafts/${encodeURIComponent(current.id)}`)).draft;
+  }
+  if (current.status === 'draft') {
+    showText($('#link-message'), '');
+    showDraft(current);
+    return;
+  }
+  if (current.status === 'failed') {
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* nothing */ }
+    showText($('#link-message'), current.error || 'This recipe could not be read. Please try another link.');
+    return;
+  }
+  showText($('#link-message'), 'This is taking longer than usual. Reload the page in a minute to see your draft.');
+}
+
 $('#link-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = event.target.querySelector('button');
@@ -182,7 +208,8 @@ $('#link-form').addEventListener('submit', async (event) => {
   showText(button, 'Reading...');
   try {
     const { draft: created } = await api('POST', '/api/import', { url: $('#link').value.trim() });
-    showDraft(created);
+    if (created.status === 'reading') await waitUntilRead(created);
+    else showDraft(created);
     $('#link').value = '';
   } catch (error) {
     showText($('#link-message'), error.message);
@@ -264,7 +291,9 @@ async function start() {
   try { savedId = sessionStorage.getItem(DRAFT_KEY); } catch { /* nothing */ }
   if (savedId) {
     try {
-      showDraft((await api('GET', `/api/import/drafts/${encodeURIComponent(savedId)}`)).draft);
+      const saved = (await api('GET', `/api/import/drafts/${encodeURIComponent(savedId)}`)).draft;
+      if (saved.status === 'reading' || saved.status === 'failed') await waitUntilRead(saved);
+      else showDraft(saved);
     } catch {
       try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* nothing */ }
     }

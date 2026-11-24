@@ -35,6 +35,8 @@ const config = {
   },
   // DynamoDB table for import drafts (TTL 1 hour). Empty = in memory (PC / tests only).
   importDraftsTable: env.IMPORT_DRAFTS_TABLE || '',
+  // SQS queue for import jobs (read by the worker, src/worker.js). Empty = import straight away (PC / tests).
+  importQueueUrl: env.IMPORT_QUEUE_URL || '',
   // Where the Recipe Library API runs (Omar's backend). Confirmed imports are saved there.
   recipeLibraryUrl: (env.RECIPE_LIBRARY_URL || 'http://localhost:3000').replace(/\/+$/, ''),
   // Cookies only over HTTPS. On by default in production; the local Docker setup runs on
@@ -108,6 +110,10 @@ config.check = function check() {
   // only a fixed http(s) address from settings, never from a request (no SSRF through this)
   if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(config.recipeLibraryUrl)) {
     problems.push('RECIPE_LIBRARY_URL must be like http://localhost:3000 (no path).');
+  }
+  // an SQS queue address: <endpoint>/<12-digit account>/<queue name>, nothing else
+  if (config.importQueueUrl && !/^https?:\/\/[a-z0-9.-]+(:\d+)?\/\d{12}\/[A-Za-z0-9_-]{1,80}$/i.test(config.importQueueUrl)) {
+    problems.push('IMPORT_QUEUE_URL must be an SQS queue address like http://floci:4566/000000000000/recipe-import-queue.');
   }
   if (config.authDatabaseUrl && config.authDatabaseUrl === config.ingredientsDatabaseUrl) {
     problems.push('AUTH_DATABASE_URL and INGREDIENTS_DATABASE_URL must be different databases/users.');

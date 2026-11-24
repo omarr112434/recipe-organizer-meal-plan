@@ -5,10 +5,12 @@ const service = require('../services/import.service');
 const schemas = require('../validation/import.schemas');
 const { validate } = require('../../../auth/backend/validation/auth.schemas');
 
-// POST /api/import  {url}  -> 201 a draft to review
+// POST /api/import  {url}  -> 201 a draft to review, or 202 Accepted when the job went to the queue
+// (the draft says status "reading"; the page asks GET /drafts/:id until it is ready)
 async function preview(req, res) {
   const { url } = validate(schemas.preview, req.body);
-  res.status(201).json({ draft: await service.preview(req.user.id, url, req.ip) });
+  const draft = await service.preview(req.user.id, url, req.ip);
+  res.status(draft.status === 'reading' ? 202 : 201).json({ draft });
 }
 
 // GET /api/import/drafts/:id

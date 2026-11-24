@@ -21,12 +21,13 @@ class DynamoDrafts {
     return { userId: { S: userId }, id: { S: id } };
   }
 
-  async put(userId, draft) {
+  // status: 'draft' (ready to edit), or 'reading' (waiting in the import queue for the worker)
+  async put(userId, draft, status = 'draft') {
     await this.db.send(new PutItemCommand({
       TableName: this.table,
       Item: {
         ...this.key(userId, draft.id),
-        status: { S: 'draft' },
+        status: { S: status },
         expiresAt: { N: String(draft.expiresAt) }, // the TTL attribute
         data: { S: JSON.stringify(draft) }
       }
@@ -50,6 +51,27 @@ class DynamoDrafts {
         ConditionExpression: '#status = :draft AND expiresAt > :now',
         ExpressionAttributeNames: { '#data': 'data', '#status': 'status' },
         ExpressionAttributeValues: { ':data': { S: JSON.stringify(draft) }, ':draft': { S: 'draft' }, ':now': { N: String(nowSeconds()) } }
+      }));
+      return true;
+    } catch (error) {
+      if (error.name === 'ConditionalCheckFailedException') return false;
+      throw error;
+    }
+  }
+
+  // The worker fills a queued draft: new content AND status, only if it is still "from"
+  // ('reading'). A message delivered twice can't overwrite a draft the user is already editing.
+  async fill(userId, draft, from, to) {
+    try {
+      await this.db.send(new UpdateItemCommand({
+        TableName: this.table,
+        Key: this.key(userId, draft.id),
+        UpdateExpression: 'SET #data = :data, #status = :to',
+        ConditionExpression: '#status = :from AND expiresAt > :now',
+        ExpressionAttributeNames: { '#data': 'data', '#status': 'status' },
+        ExpressionAttributeValues: {
+          ':data': { S: JSON.stringify(draft) }, ':to': { S: to }, ':from': { S: from }, ':now': { N: String(nowSeconds()) }
+        }
       }));
       return true;
     } catch (error) {
@@ -88,8 +110,16 @@ class MemoryDrafts {
     this.items = new Map(); // "userId|id" -> { draft, status }
   }
 
-  async put(userId, draft) {
-    this.items.set(`${userId}|${draft.id}`, { draft: structuredClone(draft), status: 'draft' });
+  async put(userId, draft, status = 'draft') {
+    this.items.set(`${userId}|${draft.id}`, { draft: structuredClone(draft), status });
+  }
+
+  async fill(userId, draft, from, to) {
+    const item = this.items.get(`${userId}|${draft.id}`);
+    if (!item || item.status !== from || item.draft.expiresAt <= nowSeconds()) return false;
+    item.draft = structuredClone(draft);
+    item.status = to;
+    return true;
   }
 
   async get(userId, id) {

@@ -18,6 +18,9 @@ const urlGuard = require('../backend/services/url-guard');
 const spoonacular = require('../backend/services/spoonacular');
 const recipeLibrary = require('../backend/services/recipe-library');
 const photoCheck = require('../backend/services/photo-check');
+const importQueue = require('../backend/services/import-queue');
+const importService = require('../backend/services/import.service');
+const worker = require('../../src/worker');
 const importLog = require('../backend/repositories/import-log.repo');
 const { drafts } = require('../backend/repositories/drafts.store');
 const db = require('../../ingredients/backend/repositories/db');
@@ -106,7 +109,8 @@ test('M2 a link becomes a draft: cleaned, normalized, fitted to the library limi
   assert.strictEqual(draft.ingredients[3].ingredientId, null);         // dragon fruit: unknown
   assert.deepStrictEqual(draft.source, { url: 'https://www.allrecipes.com/recipe/10813/cookies/', name: 'www.allrecipes.com' });
   assert.strictEqual(draft.notes, 'Imported from www.allrecipes.com');
-  assert.ok(!('userId' in draft) && !('status' in draft));
+  assert.ok(!('userId' in draft));            // never sent to the browser
+  assert.strictEqual(draft.status, 'draft');  // only the public state (draft / reading / failed)
   assert.ok(new Date(draft.expiresAt) - Date.now() <= 3600 * 1000);
   assert.deepStrictEqual(logged, [{ userId: 'sara', host: 'www.allrecipes.com', status: 'ok' }]);
 });
@@ -224,6 +228,88 @@ test('M10 library refuses (duplicate) or is down -> clear error and the draft is
   recipeLibrary.createRecipe.mock.mockImplementation(async () => { throw new AppError(502, 'SAVE_FAILED', 'down'); });
   assert.strictEqual((await call('POST', `/drafts/${draft.id}/confirm`)).status, 502);
   assert.strictEqual((await call('PATCH', `/drafts/${draft.id}`, { json: { title: 'Cookies v2' } })).status, 200); // still editable
+});
+
+// ------------------------------------------------------------------------------- the SQS queue
+function useQueue(t) {
+  const sent = [];
+  t.mock.method(importQueue, 'enabled', () => true);
+  t.mock.method(importQueue, 'send', async (job) => { sent.push(job); });
+  return sent;
+}
+
+test('Q1 with the queue: 202 at once, ONE job with only ids + the checked link, no editing/saving while reading', async (t) => {
+  const sent = useQueue(t);
+  const res = await call('POST', '/', { json: { url: 'https://www.allrecipes.com/recipe/10813/cookies/' } });
+  assert.strictEqual(res.status, 202);
+  const { draft } = await res.json();
+  assert.strictEqual(draft.status, 'reading');
+  assert.strictEqual(spoonacular.extractRecipe.mock.callCount(), 0);             // nothing slow in the request
+  assert.deepStrictEqual(sent, [{ draftId: draft.id, userId: 'sara', url: 'https://www.allrecipes.com/recipe/10813/cookies/', host: 'www.allrecipes.com' }]);
+  assert.ok(!JSON.stringify(sent).includes(sara), 'the login token is never put on the queue');
+  assert.deepStrictEqual(logged, [{ userId: 'sara', host: 'www.allrecipes.com', status: 'ok' }]); // counted for the budget NOW
+  assert.strictEqual((await (await call('GET', `/drafts/${draft.id}`)).json()).draft.status, 'reading');
+  assert.strictEqual((await call('PATCH', `/drafts/${draft.id}`, { json: { title: 'Hack' } })).status, 409);
+  assert.strictEqual((await call('POST', `/drafts/${draft.id}/confirm`)).status, 409);
+  assert.strictEqual((await call('GET', `/drafts/${draft.id}`, { token: omar })).status, 404);  // still only mine
+});
+
+test('Q2 the worker fills the draft once; the same message again changes nothing', async (t) => {
+  useQueue(t);
+  const { draft } = await (await call('POST', '/', { json: { url: 'https://www.allrecipes.com/recipe/10813/cookies/' } })).json();
+  const source = { url: 'https://www.allrecipes.com/recipe/10813/cookies/', host: 'www.allrecipes.com' };
+  assert.strictEqual(await importService.fillDraft('sara', draft.id, source), 'filled');
+  const ready = (await (await call('GET', `/drafts/${draft.id}`)).json()).draft;
+  assert.strictEqual(ready.status, 'draft');
+  assert.strictEqual(ready.id, draft.id);
+  assert.strictEqual(ready.title, 'Best Chocolate Chip Cookies');
+  assert.strictEqual(await importService.fillDraft('sara', draft.id, source), 'skipped'); // delivered twice
+  assert.strictEqual(spoonacular.extractRecipe.mock.callCount(), 1);
+});
+
+test('Q3 not a recipe -> "failed" with a message, no retry; Spoonacular timeout -> retry, and on the 3rd try the user is told', async (t) => {
+  useQueue(t);
+  const source = { url: 'https://www.allrecipes.com/recipe/10813/cookies/', host: 'www.allrecipes.com' };
+  const first = (await (await call('POST', '/', { json: { url: source.url } })).json()).draft;
+  t.mock.method(spoonacular, 'extractRecipe', async () => { throw new AppError(422, 'NOT_A_RECIPE', 'That page does not look like a recipe.'); });
+  assert.strictEqual(await importService.fillDraft('sara', first.id, source), 'failed');
+  const failed = (await (await call('GET', `/drafts/${first.id}`)).json()).draft;
+  assert.strictEqual(failed.status, 'failed');
+  assert.strictEqual(failed.error, 'That page does not look like a recipe.');
+
+  const second = (await (await call('POST', '/', { json: { url: source.url } })).json()).draft;
+  t.mock.method(spoonacular, 'extractRecipe', async () => { throw new AppError(504, 'TIMEOUT', 'The recipe website took too long.'); });
+  await assert.rejects(importService.fillDraft('sara', second.id, source), { status: 504 }); // SQS will retry
+  assert.strictEqual((await (await call('GET', `/drafts/${second.id}`)).json()).draft.status, 'reading');
+  await assert.rejects(importService.fillDraft('sara', second.id, source, { lastTry: true }), { status: 504 });
+  assert.strictEqual((await (await call('GET', `/drafts/${second.id}`)).json()).draft.status, 'failed');
+});
+
+test('Q4 the queue is down -> 503, and no half-made draft is left behind', async (t) => {
+  t.mock.method(importQueue, 'enabled', () => true);
+  t.mock.method(importQueue, 'send', async () => { throw Object.assign(new Error('down'), { name: 'QueueDoesNotExist' }); });
+  const before = drafts().items.size;
+  const res = await call('POST', '/', { json: { url: 'https://www.allrecipes.com/recipe/10813/cookies/' } });
+  assert.strictEqual(res.status, 503);
+  assert.strictEqual(drafts().items.size, before); // the "reading" draft was removed again
+  assert.deepStrictEqual(logged, []); // not counted against the budget
+});
+
+test('Q5 the worker does not trust messages: bad shape, unknown or foreign draft, changed host -> reported as failed', async (t) => {
+  const sent = useQueue(t);
+  const { draft } = await (await call('POST', '/', { json: { url: 'https://www.allrecipes.com/recipe/10813/cookies/' } })).json();
+  const job = sent[0];
+  const record = (body, id) => ({ messageId: id, body: typeof body === 'string' ? body : JSON.stringify(body), attributes: { ApproximateReceiveCount: '1' } });
+  const result = await worker.handler({ Records: [
+    record('not json', 'm1'),
+    record({ ...job, extra: 'x' }, 'm2'),                                    // unknown field
+    record({ ...job, userId: 'omar' }, 'm3'),                                // someone else's draft id
+    record({ ...job, host: 'evil.com' }, 'm4'),                              // host does not match the link
+    record({ ...job, url: 'http://169.254.169.254/latest/' }, 'm5'),         // SSRF smuggled into a message
+    record(job, 'm6')                                                        // the real job: works
+  ] });
+  assert.deepStrictEqual(result.batchItemFailures.map((f) => f.itemIdentifier), ['m1', 'm2', 'm3', 'm4', 'm5']);
+  assert.strictEqual((await (await call('GET', `/drafts/${draft.id}`)).json()).draft.status, 'draft');
 });
 
 test('M11 expired drafts are gone (404) even before DynamoDB removes them; discard works', async () => {
