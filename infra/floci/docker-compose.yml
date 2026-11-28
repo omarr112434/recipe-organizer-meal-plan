@@ -54,7 +54,9 @@ services:
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
       LOG_TO_CLOUDWATCH: "true"
-      CORS_ORIGINS: http://localhost:8080
+      # the website + the CloudFront address. The Recipe Library also copies this list into the
+      # photo bucket's CORS rule at start, so photo uploads work from both addresses.
+      CORS_ORIGINS: http://localhost:8080,http://recipe-organizer.localhost:4566
     depends_on:
       - floci
     restart: unless-stopped
