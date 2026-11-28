@@ -5,9 +5,27 @@ Cloud Computing and Cloud Security (26CSCN29H), group project.
 | Service | Owner | Status |
 |---|---|---|
 | **Recipe Library** | **Ahmed Shakib** | **done** (`recipe-library/`) |
-| Import and Ingredient | Ahmed Bassem | in progress |
+| **Import and Ingredient** | **Ahmed Bassem** | **done** (`import-service/`) |
 | **Authentication / identity** (shared) | **Ahmed Bassem** | **done** (`import-service/`) |
 | **Meal Plan and Shopping List** | **Omar Hany** | **done** (`backend/`, `frontend/`) |
+
+## What you need to run it (settings and secrets)
+
+Only **Docker Desktop**. No API key or password is needed to run and test the Meal Plan and Shopping
+List service: `START.bat` and `DEPLOY-FLOCI.bat` make `backend/.env` from `backend/.env.example` with a
+new random `JWT_SECRET`, and make test login tokens for you.
+
+Every setting is listed, with placeholders, in an example file. The real values are never in Git:
+
+| File (git-ignored) | Made from | Needed for | Private values in it |
+|---|---|---|---|
+| `backend/.env` | `backend/.env.example` | The API: meal plans, shopping lists, pantry and the Recipe Library | `JWT_SECRET` (made for you). `RECIPES_DATABASE_URL`, the Recipe Library's Neon database, is optional: without it recipes are kept in memory, and the planner on the Floci deployment uses the built-in sample recipes |
+| `import-service/.env` | `import-service/.env.example` | Login, sign-up, recipe import and the ingredient dictionary | `OTP_SECRET`, `AUTH_DATABASE_URL`, `INGREDIENTS_DATABASE_URL`, `RECIPE_API_KEY` (Spoonacular). Without this file, login, import and the dictionary are skipped, and the test tokens are used |
+| `recipe-library/.env` | `recipe-library/.env.example` | Only `npm run db:recipes`, which creates the Recipe Library's tables | `RECIPES_ADMIN_DATABASE_URL` (the database owner) |
+
+The private values are shared inside the team, never through Git. Settings that the deploy sets by
+itself on the Lambda (such as `JWT_SECRET_ID`, the secret's name) are listed at the end of
+`backend/.env.example`.
 
 ## Login and sign-up (Authentication service, `import-service/`)
 
@@ -54,8 +72,8 @@ The Meal Plan and Shopping List service lets a user:
 - update the list after the plan changes: ticks, edits, added and removed items are kept
 
 It runs on **Floci** (a free local copy of AWS) with **DynamoDB** for the data and **CloudWatch Logs**
-for the logs, same setup as the labs. Until the other two services are merged it uses sample recipes
-and test login tokens, so it can be run and demoed on its own (see `docs/integration-notes.md`).
+for the logs, same setup as the labs. Without my teammates' private settings it still runs on its own,
+with sample recipes and test login tokens (see `docs/integration-notes.md`).
 
 ## The doctor's lab setup on Floci (Windows): double-click DEPLOY-FLOCI.bat
 
