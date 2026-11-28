@@ -1,4 +1,5 @@
-// Writes one JSON object per line. On Lambda, console.log() puts "date  requestId  INFO" in front
+// Writes one JSON object per line (used by the 3 copies and the 2 Lambdas).
+// On Lambda, console.log() puts "date  requestId  INFO" in front
 // of every line, which breaks CloudWatch's JSON filters ({ $.event = "login" }). Writing straight to
 // stdout keeps each line pure JSON, so the metric filters and alarms can read it.
 //

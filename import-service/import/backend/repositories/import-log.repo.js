@@ -1,5 +1,6 @@
 // The import log (ingredients database). The API may only ADD rows and count them:
 // it can't edit or delete them (see ingredients/db/001_init.sql).
+// SQL INJECTION: values are always passed as $1, $2... parameters, never put into the SQL text.
 const db = require('../../../ingredients/backend/repositories/db');
 
 // statuses that used one of our paid Spoonacular calls

@@ -3,17 +3,8 @@ const express = require('express');
 const controller = require('../controllers/auth.controller');
 const config = require('../../../src/shared/config');
 const { requireAuth } = require('../middleware/require-auth');
-const { limit, limitPerUser } = require('../rate-limit'); // counters in DynamoDB on Lambda, memory on a PC
-
-// Only JSON bodies are accepted on these routes (415 otherwise, same as the labs).
-function requireJson(req, res, next) {
-  if (!req.is('application/json')) {
-    return res.status(415).json({
-      error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Content-Type must be application/json.' }
-    });
-  }
-  next();
-}
+const { limit, limitPerUser } = require('../rate-limit'); // counters in DynamoDB (shared by the 3 copies)
+const { requireJson } = require('../middleware/require-json'); // CSRF: JSON bodies only (415 otherwise)
 
 const router = express.Router();
 

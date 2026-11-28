@@ -1,4 +1,4 @@
-// Builds the Express app (no listen), so the same app runs locally (server.js) and on Lambda.
+// Builds the Express app (no listen). server.js starts it; the tests use it without a port.
 const path = require('path');
 const net = require('net');
 const express = require('express');

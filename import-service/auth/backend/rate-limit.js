@@ -1,5 +1,5 @@
-// Per-IP rate limits for the auth and admin routes.
-// On Lambda every copy of the function has its OWN memory, so a counter in memory would let an
+// BRUTE FORCE / DoS: rate limits per address and per user.
+// The service runs as 3 copies, each with its OWN memory, so a counter in memory would let an
 // attacker get 20 tries from each copy. When RATE_LIMIT_TABLE is set, the counters live in one
 // DynamoDB table shared by all copies. Each counter deletes itself after its window (TTL).
 const { rateLimit } = require('express-rate-limit');

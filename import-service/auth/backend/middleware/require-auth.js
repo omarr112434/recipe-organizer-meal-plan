@@ -18,12 +18,14 @@ function requireAuth(req, res, next) {
 
   let claims;
   try {
-    // algorithms is fixed: a token with "alg": "none" or any other algorithm is refused
+    // TOKEN FORGERY: the signature is checked with our secret, and the algorithm is fixed, so a
+    // token with "alg": "none" (no signature) or any other algorithm is refused
     claims = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
   } catch (error) {
     return deny(req, res, error.name === 'TokenExpiredError' ? 'expired_token' : 'invalid_token');
   }
 
+  // a correctly signed token must still carry a user id, a known role and an expiry time
   if (typeof claims.sub !== 'string' || !claims.sub || !ROLES.has(claims.role) || typeof claims.exp !== 'number') {
     return deny(req, res, 'bad_claims');
   }
@@ -32,7 +34,8 @@ function requireAuth(req, res, next) {
   next();
 }
 
-// Must come AFTER requireAuth. The role is read from the signed token, never from the request.
+// Must come AFTER requireAuth. PRIVILEGE ESCALATION: the role is read from the signed token, never
+// from the request body or a header, so a user can't simply say "I am an admin".
 function requireRole(role) {
   return (req, res, next) => {
     if (req.user && req.user.role === role) return next();

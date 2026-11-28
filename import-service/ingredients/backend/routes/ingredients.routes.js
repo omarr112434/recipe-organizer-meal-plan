@@ -5,7 +5,7 @@ const controller = require('../controllers/ingredients.controller');
 const { requireAuth } = require('../../../auth/backend/middleware/require-auth');
 const { limit, limitPerUser } = require('../../../auth/backend/rate-limit');
 const config = require('../../../src/shared/config');
-const { requireJson } = require('../middleware/require-json'); // CSRF: JSON bodies only (see the file)
+const { requireJson } = require('../../../auth/backend/middleware/require-json'); // CSRF: JSON bodies only (see the file)
 
 const router = express.Router();
 

@@ -5,7 +5,7 @@ const { AppError } = require('../errors');
 const log = require('../../../src/shared/log');
 
 // No keys in code: locally the AWS SDK reads AWS_ACCESS_KEY_ID from .env (Floci dummy "test"),
-// on Lambda it uses the function's IAM role.
+// on AWS it uses the IAM role of the copy (task role) or of the Lambda.
 const ses = new SESv2Client({ region: config.aws.region, endpoint: config.aws.endpoint });
 
 // SES only sends from a verified sender. The deploy script registers it once. Only when running

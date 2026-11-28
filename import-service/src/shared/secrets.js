@@ -1,5 +1,5 @@
-// On Lambda, the secrets (database URL, JWT_SECRET, OTP_SECRET) are NOT in the function's
-// settings: they live in AWS Secrets Manager. At start-up the function reads them once, using
+// On AWS (the 3 copies and the 2 Lambdas) the secrets (database URL, JWT_SECRET, OTP_SECRET) are
+// NOT in the settings: they live in AWS Secrets Manager. At start-up the code reads them once, using
 // its IAM role (no keys in code), and puts them into process.env before the app loads.
 const { SecretsManagerClient, GetSecretValueCommand } = require('@aws-sdk/client-secrets-manager');
 

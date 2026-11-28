@@ -153,7 +153,7 @@ function drafts() {
     if (config.importDraftsTable) {
       store = new DynamoDrafts(config.importDraftsTable);
     } else if (config.isProduction) {
-      // in memory would break on Lambda (every copy has its own memory): refuse instead
+      // in memory would break with 3 copies (each has its own memory): refuse instead
       throw new AppError(503, 'IMPORT_UNAVAILABLE', 'Importing is not available right now.');
     } else {
       store = new MemoryDrafts();
