@@ -134,6 +134,7 @@ WITH seed (id, name, default_unit, category, aliases) AS (VALUES
   ('ing-turmeric',       'Turmeric',          'tsp',  'spice',     '{ground turmeric}'),
   ('ing-cinnamon',       'Cinnamon',          'tsp',  'spice',     '{ground cinnamon,cinnamon powder}'),
   ('ing-chili-powder',   'Chili powder',      'tsp',  'spice',     '{chilli powder,cayenne,cayenne pepper}'),
+  ('ing-celery-seed',    'Celery seed',       'tsp',  'spice',     '{celery seeds}'),
   ('ing-oregano',        'Oregano',           'tsp',  'herb',      '{}'),
   ('ing-bay-leaf',       'Bay leaf',          '',     'herb',      '{bay leaves}'),
   -- sauces, baking, sweeteners, drinks
@@ -149,6 +150,7 @@ WITH seed (id, name, default_unit, category, aliases) AS (VALUES
   ('ing-vanilla',        'Vanilla extract',   'tsp',  'baking',    '{vanilla,vanilla essence}'),
   ('ing-cocoa',          'Cocoa powder',      'tbsp', 'baking',    '{cocoa,unsweetened cocoa}'),
   ('ing-chocolate',      'Chocolate',         'g',    'baking',    '{dark chocolate,milk chocolate,chocolate chips}'),
+  ('ing-pie-crust',      'Pie crust',         '',     'baking',    '{pie crusts,pastry,pie dough,pie shell,shortcrust pastry}'),
   ('ing-water',          'Water',             'ml',   'drink',     '{cold water,warm water,hot water}'),
   ('ing-stock',          'Stock',             'ml',   'sauce',     '{chicken stock,vegetable stock,beef stock,broth}')
 ),
