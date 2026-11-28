@@ -27,22 +27,31 @@ The private values are shared inside the team, never through Git. Settings that 
 itself on the Lambda (such as `JWT_SECRET_ID`, the secret's name) are listed at the end of
 `backend/.env.example`.
 
-## Login and sign-up (Authentication service, `import-service/`)
+## Login, Import & Ingredients (`import-service/`, Ahmed Bassem)
 
 Real accounts replace the test tokens: sign-up with an emailed code, login with an emailed code
-(MFA, "trust this device for 2 days"), 15-minute access tokens renewed by a refresh cookie, and an
-admin page for users. Pages: `http://localhost:8080/auth/login.html` and `/auth/register.html`.
+(MFA, "trust this device for 2 days"), 15-minute access tokens renewed by a refresh cookie, an
+admin page for users, the ingredient dictionary and normalizer, and recipe import from a link.
+Pages: `http://localhost:8080/auth/login.html`, or through CloudFront
+`http://recipe-organizer.localhost:4566/auth/login.html`.
 
-- **`START.bat` deploys it automatically** on Floci (container `auth-deploy`): Lambda, API Gateway,
-  IAM, Secrets Manager, SES, DynamoDB, CloudWatch alarms and an EventBridge clean-up.
-  The website forwards `/auth/` and `/api/auth/` to it, so one login works on every page.
+- **`START.bat` runs it automatically.** The service runs as 3 copies (`import-api-1/2/3`) behind a
+  load balancer (`import-lb`), the ECS + ALB design. The one-shot container `auth-deploy` sets up its
+  AWS parts on Floci: Secrets Manager, SES, DynamoDB, SQS with a dead-letter queue, SNS alerts, IAM,
+  CloudWatch logs and alarms, the `import-worker` Lambda and an EventBridge daily clean-up.
+  The website forwards `/auth/`, `/api/auth/`, `/api/admin/`, `/import/` and `/api/ingredients` to the
+  load balancer, so one login works on every page.
+- **Every setting is in `import-service/.env.example`**: the required secrets at the top, then the
+  optional ones with their defaults.
 - **It needs `import-service/.env`** (database passwords and secrets). It is **never in Git**: get it
   privately from Ahmed Bassem. Without it the login part is skipped and everything else still runs.
 - The access token has exactly the format `backend/middleware/auth.js` checks, signed with the same
   `JWT_SECRET` from `backend/.env`, so the Meal Plan API accepts it with no code change.
 - Codes sent by email are visible at http://localhost:4566/_aws/ses (Floci keeps them).
 - Details, endpoints and tests: `import-service/auth/README.md`; deployment: `import-service/infra/README.md`.
-- `DEPLOY-FLOCI.bat` (S3 website) does not include the login pages yet; there the test-token box is used.
+- The login, import and ingredient pages are also in the S3 website bucket, served by CloudFront
+  at `http://recipe-organizer.localhost:4566`. After `START.bat`, run it once in Git Bash from this
+  folder: `bash import-service/infra/deploy/deploy-web.sh`.
 
 ## Recipe Library (`recipe-library/`, Ahmed Shakib)
 
