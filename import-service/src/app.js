@@ -72,7 +72,8 @@ function createApp() {
     origin: config.corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    exposedHeaders: ['X-Served-By'] // the S3 website may read which copy answered (the badge)
   }));
 
   // DoS: small request bodies only. A full recipe draft (30 steps x 500 chars + 40 ingredients)

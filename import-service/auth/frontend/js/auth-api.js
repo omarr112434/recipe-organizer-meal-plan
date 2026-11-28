@@ -11,6 +11,7 @@ async function authApi(path, body) {
       credentials: 'same-origin', // lets the browser keep the login cookie (step 1d)
       body: JSON.stringify(body)
     });
+    if (window.showServedBy) window.showServedBy(response); // which copy answered (badge)
   } catch {
     throw new Error('Cannot reach the server. Check your connection and try again.');
   }

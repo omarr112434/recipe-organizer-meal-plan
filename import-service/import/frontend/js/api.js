@@ -16,6 +16,7 @@ async function api(method, path, body) {
   } catch {
     throw new Error('Cannot reach the server. Check your connection and try again.');
   }
+  if (window.showServedBy) window.showServedBy(response); // which copy answered (badge)
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

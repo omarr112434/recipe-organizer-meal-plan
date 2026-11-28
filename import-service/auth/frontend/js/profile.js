@@ -18,6 +18,7 @@
     if (!token) return; // auth-refresh.js gets a token and reloads, or the user is sent to log in
     try {
       const response = await fetch(`${window.API_ORIGIN || ''}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+      if (window.showServedBy) window.showServedBy(response); // which copy answered (badge)
       if (response.status === 401) {
         window.location.href = '/auth/login.html';
         return;
