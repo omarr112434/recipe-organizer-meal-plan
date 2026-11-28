@@ -3,6 +3,8 @@
 // transaction (see db.withTransaction).
 const db = require('./db');
 
+// The columns every query returns. A fixed text written here (never user input), so putting it into
+// the SQL with ${...} is safe; user values still go only through $1, $2...
 const COLUMNS = 'id, name, default_unit, category, locked';
 
 function toItem(row) {

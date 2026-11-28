@@ -41,7 +41,7 @@ async function create(adminId, { name, defaultUnit, category, aliases }) {
     await repo.audit(client, { adminId, action: 'create', ingredientId: id, detail: name });
     return { ...created, aliases: [...aliases].sort() };
   });
-  dictionary.clear(); // the normalizer sees the change at once
+  dictionary.clear(); // this copy sees the change at once, the other 2 copies within 5 minutes
   return item;
 }
 
