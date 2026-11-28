@@ -54,7 +54,7 @@ in Git: get it privately from Ahmed Bassem. Without it the deploy prints a messa
 export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 MSYS_NO_PATHCONV=1
 awsl() { aws --endpoint-url http://localhost:4566 "$@"; }
 docker compose -f ../infra/floci/docker-compose.yml logs -f import-lb       # round robin + health changes
-for i in 1 2 3 4 5 6; do curl -s -o /dev/null -D - http://localhost:8081/api/import-service/health | grep -i x-served-by; done
+for i in 1 2 3 4 5 6; do curl -s -o /dev/null -D - http://localhost:8080/api/import-service/health | grep -i x-served-by; done
 awsl logs filter-log-events --log-group-name /ecs/recipe-import --filter-pattern '{ $.type = "security" }' --query 'events[-5:].message' --output text
 awsl cloudwatch describe-alarms --query 'MetricAlarms[].[AlarmName,StateValue]' --output table
 awsl iam get-role-policy --role-name recipe-ecs-task-role --policy-name recipe-ecs-task-role-permissions
@@ -99,7 +99,9 @@ On real AWS: the same distribution with an ACM certificate (HTTPS) and a Route 5
 ## Known limits (honest)
 
 - On this PC the website is plain http (no certificate); the AWS design uses HTTPS on the load balancer.
-- The load balancer trusts the address nginx writes in `X-Forwarded-For`; its port 8081 is open only on
-  this PC (for k6). On AWS the ALB adds the true client address itself.
+- The load balancer trusts the address nginx writes in `X-Forwarded-For`, so it has no port on the PC:
+  only nginx can reach it (k6 tests go through nginx too). On AWS the ALB adds the true client address itself.
+- My containers run as the non-root `node` user with a read-only file system, all Linux capabilities
+  dropped and `no-new-privileges` (docker-compose.yml).
 - Floci records ECS, the ALB and auto scaling but does not run them; the k6 tests (`scale/RESULTS.md`)
   show the same design working with real copies.

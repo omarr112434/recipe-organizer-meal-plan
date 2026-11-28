@@ -129,6 +129,11 @@ services:
       auth-deploy:
         condition: service_completed_successfully
     restart: on-failure:3            # no import-service/.env on this PC -> it stops trying after 3
+    # hardening: files read-only, no extra Linux rights, no privilege escalation
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   import-api-2:
     profiles: ["app"]
@@ -140,6 +145,11 @@ services:
       import-api-1:
         condition: service_started
     restart: on-failure:3
+    # hardening: files read-only, no extra Linux rights, no privilege escalation
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   import-api-3:
     profiles: ["app"]
@@ -151,10 +161,16 @@ services:
       import-api-1:
         condition: service_started
     restart: on-failure:3
+    # hardening: files read-only, no extra Linux rights, no privilege escalation
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   # The load balancer: round robin + health checks every 3 s; a dead copy is skipped.
   # nginx (the website) sends /auth, /api/auth, /api/admin, /import, /ingredients here.
-  # Port 8081 is open only on THIS PC (127.0.0.1), for the k6 load tests.
+  # No port on the PC: it trusts X-Forwarded-For, which only nginx may set (nginx overwrites it with
+  # the real browser address), so nothing may reach it directly. k6 tests go through nginx (:8080).
   import-lb:
     profiles: ["app"]
     image: team07-import-api
@@ -163,13 +179,16 @@ services:
       LB_PORT: "8081"
       LB_BIND: 0.0.0.0
       TRUST_FORWARDED_FOR: "1"       # nginx overwrites X-Forwarded-For with the real browser address
-    ports:
-      - "127.0.0.1:8081:8081"
     healthcheck:
       disable: true                  # the image's health check is for the copies, not the balancer
     depends_on:
       - import-api-1
     restart: unless-stopped
+    # hardening: files read-only, no extra Linux rights, no privilege escalation
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 networks:
   default:
