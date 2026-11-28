@@ -81,6 +81,7 @@ verifyForm.addEventListener('submit', async (event) => {
     // Right code = email verified AND logged in: save the token and go straight to the planner.
     const data = await authApi('/verify-email', { email, code });
     saveAccessToken(data.accessToken);
+    await saveInitials(data.accessToken);
     showText(document.querySelector('#done-info'), `Welcome, ${data.user.email}! Opening your meal planner...`);
     showStep(doneStep);
     window.location.href = '/planner.html';

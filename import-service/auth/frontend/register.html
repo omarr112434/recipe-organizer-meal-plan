@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Same rules as the header nginx sends; this copy also protects the S3 website (a bucket sends no headers) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:8080; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <script src="/auth/js/api-origin.js"></script>
     <title>Create account | Recipe Organizer</title>
     <link rel="stylesheet" href="css/auth.css">
     <link rel="icon" href="img/logo.svg" type="image/svg+xml">

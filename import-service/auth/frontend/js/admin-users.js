@@ -15,7 +15,7 @@ function token() {
 async function adminApi(path, { method = 'GET', json } = {}) {
   const headers = { Authorization: `Bearer ${token()}` };
   if (json) headers['Content-Type'] = 'application/json';
-  const response = await fetch(`/api/admin/users${path}`, {
+  const response = await fetch(`${window.API_ORIGIN || ''}/api/admin/users${path}`, {
     method, headers, body: json ? JSON.stringify(json) : undefined
   });
   if (response.status === 204) return null;

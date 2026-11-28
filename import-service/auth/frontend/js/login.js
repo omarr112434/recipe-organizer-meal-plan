@@ -22,8 +22,9 @@ function nextPage() {
   return /^\/(?![/\\])[A-Za-z0-9/_.-]*(\?[A-Za-z0-9=&%_.-]*)?$/.test(next) && !next.startsWith('/auth/login') ? next : null;
 }
 
-function loggedIn(data) {
+async function loggedIn(data) {
   saveAccessToken(data.accessToken);
+  await saveInitials(data.accessToken);
   const next = nextPage();
   if (next) {
     window.location.replace(next);

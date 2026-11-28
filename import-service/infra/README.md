@@ -73,6 +73,22 @@ awsl iam get-role-policy --role-name recipe-ecs-task-role --policy-name recipe-e
 - [x] Region `us-east-1`, account `000000000000` on Floci; the same script works on real AWS.
 - [x] Cost: pay-per-request DynamoDB, 14-day log retention, small copies (min 2, max 4 on AWS).
 
+## The pages on the S3 website
+
+The team website is one S3 bucket (`team07-meal-plan-web`, static website hosting): Omar's pages at the root,
+Shakib's in `recipes/` (both from `DEPLOY-FLOCI.bat`), mine in `auth/`, `import/` and `ingredients/`:
+```bash
+bash import-service/infra/deploy/deploy-web.sh   # after START.bat and DEPLOY-FLOCI.bat
+```
+- One bucket = one address: one login works on every page, and the links between pages keep working.
+- My pages call the API at `API_ORIGIN` (`auth/js/api-origin.js`, set by the script): the service's front door
+  (nginx -> load balancer -> 3 copies). Only that address may be called (CSP), and the service only
+  accepts this website (`CORS_ORIGINS`).
+- A bucket sends no headers, so each page carries its CSP as a `<meta>` copy.
+- The refresh cookie stays `SameSite=Strict` (no CSRF), so it is not sent from the S3 address: a login
+  there lasts the 15 minutes of the access token. On real AWS, CloudFront in front of the bucket and
+  the load balancer gives one HTTPS address, so the cookie and the security headers work there too.
+
 ## Known limits (honest)
 
 - On this PC the website is plain http (no certificate); the AWS design uses HTTPS on the load balancer.

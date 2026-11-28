@@ -8,6 +8,8 @@
 //    browser just sends it), so Omar's pages never see an expired token;
 //  - a new tab has no access token yet: we ask for one, then reload once.
 (function keepLoggedIn() {
+  // '' on localhost:8080; the API's full address on the S3 website (see api-origin.js)
+  const API = window.API_ORIGIN || '';
   const TOKEN_KEY = 'authToken';
   const RENEW_BEFORE_SECONDS = 60;
 
@@ -44,7 +46,7 @@
 
   async function renew() {
     try {
-      const response = await fetch('/api/auth/refresh', {
+      const response = await fetch(`${API}/api/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
@@ -147,7 +149,7 @@
     try { saved = sessionStorage.getItem('profileInitials'); } catch { /* storage blocked */ }
     circle.textContent = saved || '?';
     if (!saved) {
-      fetch('/api/auth/me', { headers: { Authorization: `Bearer ${readToken()}` } })
+      fetch(`${API}/api/auth/me`, { headers: { Authorization: `Bearer ${readToken()}` } })
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
           if (!data || !data.user) return;
@@ -220,7 +222,7 @@
   // For a "Log out" button: window.authLogout()
   window.authLogout = async function authLogout() {
     try {
-      await fetch('/api/auth/logout', {
+      await fetch(`${API}/api/auth/logout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',

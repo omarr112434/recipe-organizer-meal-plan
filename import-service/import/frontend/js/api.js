@@ -1,5 +1,5 @@
 // Small helpers shared by the import page and the admin ingredients page.
-// The pages are served from the same address as the API, so plain "/api/..." works.
+// API_ORIGIN (api-origin.js) is empty on localhost:8080 and the API's address on the S3 website.
 
 function readToken() {
   try { return sessionStorage.getItem('authToken'); } catch { return null; }
@@ -12,7 +12,7 @@ async function api(method, path, body) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response;
   try {
-    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await fetch(`${window.API_ORIGIN || ''}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new Error('Cannot reach the server. Check your connection and try again.');
   }

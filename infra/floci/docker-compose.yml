@@ -117,7 +117,7 @@ services:
       SES_FROM: no-reply@recipe-organizer.test
       COOKIE_SECURE: "false"         # plain http on this PC; true behind HTTPS on real AWS
       TRUST_PROXY: "1"               # the real browser address comes from nginx -> load balancer
-      CORS_ORIGINS: http://localhost:8080
+      CORS_ORIGINS: http://localhost:8080,http://team07-meal-plan-web.s3-website-us-east-1.localhost:4566   # the website + the S3 website
       LOG_GROUP: /ecs/recipe-import  # every copy sends its log lines here (alarms read this group)
     depends_on:
       floci:
