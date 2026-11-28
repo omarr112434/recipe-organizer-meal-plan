@@ -144,3 +144,17 @@ test('photo type comes from the file bytes (magic number), not the label', () =>
   assert.equal(rules.photoTypeOf(Buffer.from('RIFF')), null, 'too short');
   assert.equal(rules.extensionOfKey('recipes/u/r.webp'), 'webp');
 });
+
+test('imported photo link (imageUrl): only the exact Spoonacular picture address; null removes it', () => {
+  const link = 'https://img.spoonacular.com/recipes/716429-556x370.jpg';
+  assert.equal(rules.newRecipe({ ...good(), imageUrl: link }).photoLink, link);
+  assert.equal(rules.newRecipe(good()).photoLink, null);
+  for (const bad of [
+    'http://img.spoonacular.com/recipes/1-556x370.jpg', 'https://img.spoonacular.com.evil.com/recipes/1-556x370.jpg',
+    'https://evil.com/recipes/1-556x370.jpg', 'https://img.spoonacular.com:8443/recipes/1-556x370.jpg',
+    'https://user@img.spoonacular.com/recipes/1-556x370.jpg', 'https://img.spoonacular.com/recipes/1-556x370.jpg?x=1',
+    'https://img.spoonacular.com/recipes/../../admin.jpg', 'javascript:alert(1)', 'data:image/png;base64,AAAA', 42, {}]) {
+    assert.throws(() => rules.newRecipe({ ...good(), imageUrl: bad }), { status: 400 }, String(bad));
+  }
+  assert.equal(rules.recipeChanges({ version: 1, imageUrl: null }).changes.photoLink, null);
+});

@@ -3,21 +3,16 @@
 const express = require('express');
 const controller = require('../controllers/admin.controller');
 const { requireAuth, requireRole } = require('../middleware/require-auth');
-const { limit } = require('../rate-limit');
-
-function requireJson(req, res, next) {
-  if (!req.is('application/json')) {
-    return res.status(415).json({
-      error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Content-Type must be application/json.' }
-    });
-  }
-  next();
-}
+const { limit, limitPerUser } = require('../rate-limit');
+const { requireJson } = require('../middleware/require-json'); // CSRF: JSON bodies only
 
 const router = express.Router();
 
-router.use(limit('admin', 300, 15));
+// DoS / brute force: per-address flood guard, then token, then role (403 for non-admins),
+// then the limit per admin
+router.use(limit('admin-ip', 3000, 15));
 router.use(requireAuth, requireRole('admin'));
+router.use(limitPerUser('admin', 300, 15));
 
 router.get('/', controller.list);
 router.patch('/:id/role', requireJson, controller.changeRole);

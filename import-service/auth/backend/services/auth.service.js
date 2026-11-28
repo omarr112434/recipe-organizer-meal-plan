@@ -5,17 +5,14 @@ const codesRepo = require('../repositories/codes.repo');
 const passwords = require('./password');
 const codes = require('./codes');
 const mailer = require('./mailer');
+const { sendCode, sendCodeQuietly } = require('./email-codes');
 const { assertEmailDomain } = require('./email-domain');
 const attemptsRepo = require('../repositories/attempts.repo');
 const sessions = require('./session.service');
-const tokens = require('./tokens');
 const { AppError } = require('../errors');
 const { securityEvent } = require('../security-log');
 
 const VERIFY = 'verify_email';
-const RESEND_GAP_SECONDS = 60;    // at most 1 code per minute
-const RESEND_WINDOW_MINUTES = 5;  // and at most 5 codes...
-const RESEND_MAX = 5;             // ...in 5 minutes
 
 // The SAME answer for every sign-up, new email or not, so nobody can use this page
 // to find out which emails have accounts (user enumeration).
@@ -23,40 +20,6 @@ const SAME_ANSWER = 'If this email can be used, we sent a 6-digit code to it.';
 
 // One answer for every wrong case (unknown email, wrong / expired / used code).
 const BAD_CODE = new AppError(400, 'INVALID_CODE', 'The code is wrong or has expired.');
-
-// Makes a new code, saves its hash and emails it. Respects the resend limits.
-async function sendCode(userId, email, purpose) {
-  const stats = await codesRepo.recentStats(userId, purpose, RESEND_WINDOW_MINUTES);
-
-  if (stats.last_sent) {
-    const secondsSince = (Date.now() - new Date(stats.last_sent).getTime()) / 1000;
-    if (secondsSince < RESEND_GAP_SECONDS) {
-      throw new AppError(429, 'TOO_MANY_CODES', 'Please wait a minute before asking for a new code.',
-        Math.ceil(RESEND_GAP_SECONDS - secondsSince));
-    }
-  }
-  if (stats.count >= RESEND_MAX) {
-    throw new AppError(429, 'TOO_MANY_CODES', 'Too many codes. Please wait 5 minutes.', RESEND_WINDOW_MINUTES * 60);
-  }
-
-  const code = codes.makeCode();
-  await codesRepo.replaceCode({
-    userId,
-    purpose,
-    codeHash: codes.hashCode(code, userId, purpose), // only the hash is stored
-    minutes: codes.CODE_MINUTES
-  });
-  await mailer.sendVerificationCode(email, code, codes.CODE_MINUTES);
-}
-
-// Same as sendCode, but a rate-limit refusal is kept silent (see register / resend).
-async function sendCodeQuietly(userId, email, purpose) {
-  try {
-    await sendCode(userId, email, purpose);
-  } catch (error) {
-    if (error.code !== 'TOO_MANY_CODES') throw error;
-  }
-}
 
 async function register({ displayName, email, password }, ip) {
   const problems = passwords.checkPolicy(password, email);
@@ -120,13 +83,7 @@ async function verifyEmail({ email, code }, { ip, userAgent }) {
   // log in: same result as a successful login (access token + refresh-token session)
   const verified = await usersRepo.findById(user.id);
   await attemptsRepo.record({ email, userId: verified.id, ip, success: true, reason: 'code_ok' });
-  const session = await sessions.startSession(verified.id, userAgent);
-  return {
-    accessToken: tokens.signAccessToken(verified),
-    expiresIn: tokens.ACCESS_MINUTES * 60,
-    user: verified,
-    ...session
-  };
+  return sessions.logIn(verified, userAgent);
 }
 
 // Same answer whether the email exists or not; limits are applied silently.
@@ -139,4 +96,13 @@ async function resendCode({ email }, ip) {
   return SAME_ANSWER;
 }
 
-module.exports = { register, verifyEmail, resendCode, SAME_ANSWER };
+// The logged-in user's OWN profile. The id comes from the signed token (never from the request),
+// so nobody can read someone else's profile (no IDOR). A deleted account -> 404.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function profile(userId) {
+  const user = UUID.test(userId) ? await usersRepo.findProfile(userId) : null;
+  if (!user) throw new AppError(404, 'NOT_FOUND', 'Account not found.');
+  return { displayName: user.display_name, email: user.email, role: user.role };
+}
+
+module.exports = { register, verifyEmail, resendCode, profile, SAME_ANSWER };

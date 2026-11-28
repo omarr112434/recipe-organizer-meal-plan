@@ -1,4 +1,4 @@
-// One JSON line per security event (CloudWatch Logs on Lambda; metric filters count them).
+// One JSON line per security event (sent to CloudWatch Logs; metric filters count them).
 // Never logs passwords, codes or tokens. Emails are masked: sara@example.com -> s***@example.com
 const log = require('../../src/shared/log');
 

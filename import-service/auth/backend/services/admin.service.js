@@ -32,8 +32,9 @@ async function changeRole(adminId, userId, role, ip) {
     return adminRepo.setRole(client, userId, role);
   });
 
-  // End the user's sessions so the new role is used from their next login,
-  // instead of the old role living on in an old token.
+  // End the user's sessions so the new role is used from their next login, instead of the old
+  // role living on through the refresh cookie. (An access token already issued keeps its old
+  // role until it expires: at most 15 minutes.)
   await refreshRepo.revokeAllForUser(userId, 'admin');
   securityEvent('role_changed', { adminId, userId, role, ip });
   return updated;

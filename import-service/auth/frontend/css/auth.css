@@ -474,3 +474,66 @@ input:hover {
         display: none;
     }
 }
+
+/* ---------- profile page ---------- */
+.top-link {
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+}
+.top-link:hover,
+.top-link:focus-visible {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.profile-page {
+    display: flex;
+    justify-content: center;
+    padding: 3rem 1rem;
+}
+
+.profile-card {
+    width: 100%;
+    max-width: 26rem;
+    text-align: center;
+}
+
+.avatar {
+    width: 7rem;
+    height: 7rem;
+    margin: 0.5rem auto 1rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--saffron);
+    color: var(--herb-deep);
+    font-family: var(--serif);
+    font-size: 2.6rem;
+    font-weight: 700;
+    box-shadow: 0 0 0 5px var(--paper), 0 0 0 7px var(--line);
+}
+
+.profile-name {
+    word-break: break-word;
+}
+
+.profile-email {
+    margin: 0.25rem 0 0.75rem;
+    color: var(--muted);
+    word-break: break-all;
+}
+
+.profile-card .badge {
+    display: inline-block;
+    margin: 0 0 0.5rem;
+    padding: 0.25rem 0.8rem;
+    border-radius: 999px;
+    background: var(--herb);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 700;
+}

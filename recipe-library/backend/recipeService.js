@@ -55,6 +55,13 @@ function createRecipeService({ repo, images, notes }) {
     }
   }
 
+  // The photo the page shows: the user's own upload first (a presigned S3 link), otherwise the checked
+  // Spoonacular link the recipe was imported with, otherwise none.
+  async function photoUrl(recipe) {
+    if (recipe.imageKey) return images.viewUrl(recipe.imageKey);
+    return recipe.photoLink || null;
+  }
+
   async function view(recipe) {
     const out = {
       id: recipe.id,
@@ -67,7 +74,7 @@ function createRecipeService({ repo, images, notes }) {
       tags: recipe.tags || [],
       sourceUrl: recipe.sourceUrl,
       imageKey: recipe.imageKey || null,
-      imageUrl: recipe.imageKey ? await images.viewUrl(recipe.imageKey) : null,
+      imageUrl: await photoUrl(recipe),
       createdAt: recipe.createdAt,
       updatedAt: recipe.updatedAt,
       version: recipe.version
@@ -82,7 +89,7 @@ function createRecipeService({ repo, images, notes }) {
       tags: (recipe.tags || []).map((tag) => tag.name),
       tagIds: recipe.tagIds,
       servings: recipe.servings,
-      imageUrl: recipe.imageKey ? await images.viewUrl(recipe.imageKey) : null
+      imageUrl: await photoUrl(recipe)
     };
   }
 
@@ -140,9 +147,12 @@ function createRecipeService({ repo, images, notes }) {
       tagIds: current.tagIds,
       sourceUrl: current.sourceUrl,
       imageKey: current.imageKey,
+      photoLink: current.photoLink || null,
       ...changes,
       updatedAt: new Date().toISOString()
     };
+    // the user's own photo replaces the imported photo link
+    if (changes.imageKey) next.photoLink = null;
 
     let saved;
     try {

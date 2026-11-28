@@ -3,6 +3,8 @@
 .env.*
 node_modules
 auth/tests
+ingredients/tests
+import/tests
 tests
 auth/db
 auth/scripts

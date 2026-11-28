@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Same rules as the header nginx sends; this copy also protects the S3 website (a bucket sends no headers) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:8080; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <script src="/auth/js/api-origin.js"></script>
+    <title>My profile | Recipe Organizer</title>
+    <link rel="stylesheet" href="css/auth.css">
+    <link rel="icon" href="img/logo.svg" type="image/svg+xml">
+    <script src="js/auth-refresh.js"></script>
+</head>
+<body data-requires-login>
+<header class="top-bar">
+    <a class="brand" href="/index.html">
+        <img src="img/logo.svg" alt="">
+        Recipe Organizer
+    </a>
+    <a class="top-link" href="/recipes/recipes.html">Back to my recipes</a>
+</header>
+
+<main class="profile-page">
+    <section class="panel profile-card">
+        <span class="card-tab">My profile</span>
+        <div id="avatar" class="avatar" aria-hidden="true"></div>
+        <h2 id="name" class="profile-name"></h2>
+        <p id="email" class="profile-email"></p>
+        <p id="role" class="badge" hidden>Admin</p>
+        <p id="message" class="error" role="alert"></p>
+        <button id="logout-button" type="button" class="button-link">Log out</button>
+    </section>
+</main>
+
+<script src="js/profile.js"></script>
+</body>
+</html>

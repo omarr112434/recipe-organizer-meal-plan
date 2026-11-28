@@ -1,45 +1,11 @@
 // Reads the request, validates it, calls the service and picks the HTTP status.
-// Errors are passed to next(error): the error handler in src/app.js answers them safely.
+// No try/catch needed: Express 5 sends any error thrown here to the error handler in src/app.js,
+// which answers it safely (no stack traces or database details).
 const authService = require('../services/auth.service');
 const loginService = require('../services/login.service');
 const sessions = require('../services/session.service');
 const schemas = require('../validation/auth.schemas');
 const config = require('../../../src/shared/config');
-
-// 202 Accepted: "we got it, check your email" (the account is not usable yet).
-async function register(req, res, next) {
-  try {
-    const body = schemas.validate(schemas.register, req.body);
-    const message = await authService.register(body, req.ip);
-    res.status(202).json({ message });
-  } catch (error) {
-    next(error);
-  }
-}
-
-// Right code -> the account is verified AND the user is logged in (same answer as a login:
-// access token in the body, refresh token as an httpOnly cookie).
-async function verifyEmail(req, res, next) {
-  try {
-    const body = schemas.validate(schemas.verifyEmail, req.body);
-    const result = await authService.verifyEmail(body, { ip: req.ip, userAgent: req.get('user-agent') });
-    sendSession(res, result);
-  } catch (error) {
-    next(error);
-  }
-}
-
-async function resendCode(req, res, next) {
-  try {
-    const body = schemas.validate(schemas.resendCode, req.body);
-    const message = await authService.resendCode(body, req.ip);
-    res.status(202).json({ message });
-  } catch (error) {
-    next(error);
-  }
-}
-
-// ---------------------------------------------------------------------------- login (1c)
 
 // Both auth cookies use the same safe settings:
 //   httpOnly        -> page JavaScript can't read them, so an XSS bug can't steal them
@@ -53,6 +19,14 @@ function cookieOptions(days) {
   return days ? { ...options, maxAge: days * 24 * 60 * 60 * 1000 } : options;
 }
 
+function clearCookies(res) {
+  res.clearCookie(REFRESH_COOKIE, cookieOptions());
+  res.clearCookie(DEVICE_COOKIE, cookieOptions());
+}
+
+// Who is asking (for logs, rate limits and the "trusted device" list)
+const client = (req) => ({ ip: req.ip, userAgent: req.get('user-agent') });
+
 // Sends a successful login / refresh: refresh token as a cookie, access token in the body.
 // The body never contains the password hash, the refresh token or the device token.
 function sendSession(res, result) {
@@ -64,84 +38,79 @@ function sendSession(res, result) {
   });
 }
 
+// ---------------------------------------------------------------------------- sign-up (1b)
+
+// 202 Accepted: "we got it, check your email" (the account is not usable yet).
+async function register(req, res) {
+  const body = schemas.validate(schemas.register, req.body);
+  res.status(202).json({ message: await authService.register(body, req.ip) });
+}
+
+// Right code -> the account is verified AND the user is logged in.
+async function verifyEmail(req, res) {
+  const body = schemas.validate(schemas.verifyEmail, req.body);
+  sendSession(res, await authService.verifyEmail(body, client(req)));
+}
+
+async function resendCode(req, res) {
+  const body = schemas.validate(schemas.resendCode, req.body);
+  res.status(202).json({ message: await authService.resendCode(body, req.ip) });
+}
+
+// ---------------------------------------------------------------------------- login (1c)
+
 // 200 + token when the browser is trusted, otherwise 202 "code sent" + the short mfaToken.
-async function login(req, res, next) {
-  try {
-    const body = schemas.validate(schemas.login, req.body);
-    const result = await loginService.login(body, {
-      ip: req.ip, deviceCookie: req.cookies[DEVICE_COOKIE], userAgent: req.get('user-agent')
-    });
-    if (result.accessToken) return sendSession(res, result);
-    res.status(202).json({ mfaRequired: true, mfaToken: result.mfaToken, message: result.message });
-  } catch (error) {
-    next(error);
-  }
+async function login(req, res) {
+  const body = schemas.validate(schemas.login, req.body);
+  const result = await loginService.login(body, { ...client(req), deviceCookie: req.cookies[DEVICE_COOKIE] });
+  if (result.accessToken) return sendSession(res, result);
+  res.status(202).json({ mfaRequired: true, mfaToken: result.mfaToken, message: result.message });
 }
 
-async function verifyLoginCode(req, res, next) {
-  try {
-    const body = schemas.validate(schemas.loginVerify, req.body);
-    const result = await loginService.verifyLoginCode(body, { ip: req.ip, userAgent: req.get('user-agent') });
-    if (result.deviceToken) {
-      res.cookie(DEVICE_COOKIE, result.deviceToken, cookieOptions(result.trustDays));
-    }
-    sendSession(res, result);
-  } catch (error) {
-    next(error);
-  }
+async function verifyLoginCode(req, res) {
+  const body = schemas.validate(schemas.loginVerify, req.body);
+  const result = await loginService.verifyLoginCode(body, client(req));
+  if (result.deviceToken) res.cookie(DEVICE_COOKIE, result.deviceToken, cookieOptions(result.trustDays));
+  sendSession(res, result);
 }
 
-async function resendLoginCode(req, res, next) {
-  try {
-    const body = schemas.validate(schemas.loginResend, req.body);
-    const message = await loginService.resendLoginCode(body);
-    res.status(202).json({ message });
-  } catch (error) {
-    next(error);
-  }
+async function resendLoginCode(req, res) {
+  const body = schemas.validate(schemas.loginResend, req.body);
+  res.status(202).json({ message: await loginService.resendLoginCode(body) });
 }
 
 // ---------------------------------------------------------------------- sessions (1d)
 
 // New access token from the refresh-token cookie. The cookie is rotated every time.
-async function refresh(req, res, next) {
+// A dead session also removes the cookie, so the browser stops sending it.
+async function refresh(req, res) {
   try {
-    const result = await sessions.refresh({
-      refreshCookie: req.cookies[REFRESH_COOKIE], userAgent: req.get('user-agent'), ip: req.ip
-    });
-    sendSession(res, result);
+    sendSession(res, await sessions.refresh({ ...client(req), refreshCookie: req.cookies[REFRESH_COOKIE] }));
   } catch (error) {
     if (error.status === 401) res.clearCookie(REFRESH_COOKIE, cookieOptions());
-    next(error);
+    throw error;
   }
 }
 
 // 204: logged out on this browser (session cancelled, device no longer trusted, cookies removed).
-async function logout(req, res, next) {
-  try {
-    await sessions.logout({
-      refreshCookie: req.cookies[REFRESH_COOKIE], deviceCookie: req.cookies[DEVICE_COOKIE], ip: req.ip
-    });
-    res.clearCookie(REFRESH_COOKIE, cookieOptions());
-    res.clearCookie(DEVICE_COOKIE, cookieOptions());
-    res.status(204).end();
-  } catch (error) {
-    next(error);
-  }
+async function logout(req, res) {
+  await sessions.logout({ refreshCookie: req.cookies[REFRESH_COOKIE], deviceCookie: req.cookies[DEVICE_COOKIE], ip: req.ip });
+  clearCookies(res);
+  res.status(204).end();
 }
 
 // 204: logged out on EVERY browser. Needs a valid access token (requireAuth runs first).
-async function logoutAll(req, res, next) {
-  try {
-    await sessions.logoutAll(req.user.id, req.ip);
-    res.clearCookie(REFRESH_COOKIE, cookieOptions());
-    res.clearCookie(DEVICE_COOKIE, cookieOptions());
-    res.status(204).end();
-  } catch (error) {
-    next(error);
-  }
+async function logoutAll(req, res) {
+  await sessions.logoutAll(req.user.id, req.ip);
+  clearCookies(res);
+  res.status(204).end();
+}
+
+// 200: the logged-in user's own name, email and role (profile page and the menu circle).
+async function me(req, res) {
+  res.status(200).json({ user: await authService.profile(req.user.id) });
 }
 
 module.exports = {
-  register, verifyEmail, resendCode, login, verifyLoginCode, resendLoginCode, refresh, logout, logoutAll
+  register, verifyEmail, resendCode, login, verifyLoginCode, resendLoginCode, refresh, logout, logoutAll, me
 };

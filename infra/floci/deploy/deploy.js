@@ -259,7 +259,8 @@ async function deployFunction(roleArn, codeKey, recipeDatabase) {
       FLOCI_ACCESS_KEY_ID: 'test', // dummy keys for the emulator; real AWS uses the role
       FLOCI_SECRET_ACCESS_KEY: 'test',
       JWT_SECRET_ID: NAMES.secret, // the name of the secret, not the secret
-      CORS_ORIGINS: [SITE_ORIGIN, BROWSER_ENDPOINT, 'http://localhost:8080'].join(','),
+      // + the CloudFront website address (import-service/infra/deploy/deploy-web.sh)
+      CORS_ORIGINS: [SITE_ORIGIN, BROWSER_ENDPOINT, 'http://localhost:8080', 'http://recipe-organizer.localhost:4566'].join(','),
       LOG_TO_CLOUDWATCH: 'true',
       LOG_GROUP: NAMES.logGroup,
       LOG_LEVEL: 'info',
@@ -317,7 +318,7 @@ async function warmUp() {
 
 async function deployApi(functionArn, account) {
   const cors = {
-    AllowOrigins: [SITE_ORIGIN, BROWSER_ENDPOINT, 'http://localhost:8080'],
+    AllowOrigins: [SITE_ORIGIN, BROWSER_ENDPOINT, 'http://localhost:8080', 'http://recipe-organizer.localhost:4566'], // + CloudFront address
     AllowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     AllowHeaders: ['authorization', 'content-type'],
     MaxAge: 600

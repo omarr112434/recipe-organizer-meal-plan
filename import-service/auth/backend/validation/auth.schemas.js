@@ -24,7 +24,7 @@ const password = z.string().min(1, 'Enter a password.').max(200, 'Password is to
 
 const code = z.string().trim().regex(/^\d{6}$/, 'The code is 6 digits.');
 
-const register = z.strictObject({ displayName, email, password, confirmPassword: z.string() })
+const register = z.strictObject({ displayName, email, password, confirmPassword: z.string().max(200, 'Password is too long.') })
   .refine((body) => body.password === body.confirmPassword, {
     message: 'Passwords do not match.',
     path: ['confirmPassword']

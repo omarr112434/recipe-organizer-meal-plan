@@ -21,10 +21,22 @@
       "Resource": "arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/AuthRateLimits"
     },
     {
+      "Sid": "ImportDraftsOnly",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"],
+      "Resource": "arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/ImportDrafts"
+    },
+    {
+      "Sid": "SendImportJobsOnly",
+      "Effect": "Allow",
+      "Action": "sqs:SendMessage",
+      "Resource": "arn:aws:sqs:${REGION}:${ACCOUNT}:recipe-import-queue"
+    },
+    {
       "Sid": "WriteOnlyOurOwnLogs",
       "Effect": "Allow",
       "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
-      "Resource": "arn:aws:logs:${REGION}:${ACCOUNT}:log-group:/aws/lambda/auth-api:*"
+      "Resource": "arn:aws:logs:${REGION}:${ACCOUNT}:log-group:/ecs/recipe-import:*"
     }
   ]
 }

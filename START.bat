@@ -35,6 +35,16 @@ timeout /t 2 /nobreak >nul
 goto waitapi
 
 :ready
+rem With import-service\.env the login service is deployed: start at the login page.
+rem Without it (no login service on this PC) the test-token box is still the way in.
+if not exist "import-service\.env" goto testtoken
+start "" http://localhost:8080/auth/login.html
+echo.
+echo  Done! The login page is opening in your browser.
+echo  New here? Click "create an account". The email codes are at http://localhost:4566/_aws/ses
+echo.
+goto started
+:testtoken
 docker compose -f infra\floci\docker-compose.yml exec -T api node scripts/dev-token.js | clip
 start "" http://localhost:8080/planner.html
 echo.
@@ -42,6 +52,7 @@ echo  Done! The planner is opening in your browser.
 echo  Your login token is already copied: click the box on the page,
 echo  press Ctrl+V, then click "Use this token".
 echo.
+:started
 echo  Floci console (like the AWS console): http://localhost:4566/_floci/ui
 echo  To stop everything, double-click STOP.bat (your data is kept).
 echo.

@@ -14,11 +14,15 @@ async function main() {
     console.error('Set RECIPES_ADMIN_DATABASE_URL in recipe-library/.env (owner connection string of the "recipes" database).');
     process.exit(1);
   }
-  const sql = fs.readFileSync(path.join(__dirname, '001_recipes.sql'), 'utf8');
+  // every NNN_name.sql file in order (001 tables, 002 photo link, ...); each one is safe to run again
+  const files = fs.readdirSync(__dirname).filter((name) => /^\d{3}_[a-z_]+\.sql$/.test(name)).sort();
   const client = new Client({ connectionString: url, connectionTimeoutMillis: 15000 });
   await client.connect();
   try {
-    await client.query(sql);
+    for (const file of files) {
+      await client.query(fs.readFileSync(path.join(__dirname, file), 'utf8'));
+      console.log(`ran ${file}`);
+    }
     const { rows } = await client.query(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('tags','recipes','recipe_ingredients','recipe_tags','recipe_shares') ORDER BY 1"
     );

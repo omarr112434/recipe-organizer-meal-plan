@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "TakeJobsFromOurQueueOnly",
+      "Effect": "Allow",
+      "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:ChangeMessageVisibility"],
+      "Resource": "arn:aws:sqs:${REGION}:${ACCOUNT}:recipe-import-queue"
+    },
+    {
+      "Sid": "FillTheDraftsOnly",
+      "Effect": "Allow",
+      "Action": ["dynamodb:GetItem", "dynamodb:UpdateItem"],
+      "Resource": "arn:aws:dynamodb:${REGION}:${ACCOUNT}:table/ImportDrafts"
+    },
+    {
+      "Sid": "ReadOnlyOurOwnSecret",
+      "Effect": "Allow",
+      "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:${REGION}:${ACCOUNT}:secret:recipe-organizer/auth-*"
+    },
+    {
+      "Sid": "WriteOnlyOurOwnLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:${REGION}:${ACCOUNT}:log-group:/aws/lambda/import-worker:*"
+    }
+  ]
+}

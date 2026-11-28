@@ -27,6 +27,13 @@ async function startSession(userId, userAgent) {
   return { refreshToken, refreshDays: REFRESH_DAYS };
 }
 
+// What every successful login returns: a short access token + a new session (refresh token).
+// Used by both login and "verify email" (a verified email logs the user in straight away).
+async function logIn(user, userAgent) {
+  const session = await startSession(user.id, userAgent);
+  return { accessToken: tokens.signAccessToken(user), expiresIn: tokens.ACCESS_MINUTES * 60, user, ...session };
+}
+
 async function refresh({ refreshCookie, userAgent, ip }) {
   if (!refreshCookie) throw NO_SESSION;
   const row = await refreshRepo.findByHash(tokens.sha256(refreshCookie));
@@ -88,4 +95,4 @@ async function logoutAll(userId, ip) {
   securityEvent('logout_all', { userId, ip });
 }
 
-module.exports = { startSession, refresh, logout, logoutAll, REFRESH_DAYS };
+module.exports = { startSession, logIn, refresh, logout, logoutAll, REFRESH_DAYS };

@@ -2,7 +2,8 @@
 // and never password_hash / tokens in what we return.
 const db = require('./db');
 
-// What an admin may see about a user.
+// What an admin may see about a user. A fixed text written here (never user input), so putting it
+// into the SQL with ${...} is safe; user values still go only through $1, $2...
 const ADMIN_VIEW = `id, email, display_name, role,
   email_verified_at IS NOT NULL AS verified, created_at`;
 

@@ -30,6 +30,15 @@ async function findById(userId) {
   return rows[0] || null;
 }
 
+// The profile page: only the name, email and role of a VERIFIED account (never the password hash).
+async function findProfile(userId) {
+  const { rows } = await db.query(
+    'SELECT display_name, email, role FROM users WHERE id = $1 AND email_verified_at IS NOT NULL',
+    [userId]
+  );
+  return rows[0] || null;
+}
+
 // Returns { id } of the new user, or null if the email is already taken.
 // "role" is not in the INSERT, so the database always sets its default: 'user'.
 // ON CONFLICT DO NOTHING = no error and no timing difference, so attackers learn nothing.
@@ -65,4 +74,4 @@ async function markEmailVerified(client, userId) {
   return rowCount === 1;
 }
 
-module.exports = { findByEmail, findForLogin, findById, createUser, updatePendingUser, markEmailVerified };
+module.exports = { findByEmail, findForLogin, findById, findProfile, createUser, updatePendingUser, markEmailVerified };
