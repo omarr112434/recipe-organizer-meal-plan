@@ -36,7 +36,7 @@
       "Sid": "WriteOnlyOurOwnLogs",
       "Effect": "Allow",
       "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
-      "Resource": "arn:aws:logs:${REGION}:${ACCOUNT}:log-group:/aws/lambda/auth-api:*"
+      "Resource": "arn:aws:logs:${REGION}:${ACCOUNT}:log-group:/ecs/recipe-import:*"
     }
   ]
 }

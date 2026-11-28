@@ -52,3 +52,48 @@ Import & Ingredient service (Ahmed Bassem). Recorded 2026-11-24 on one laptop.
 - **Limit:** all copies share one laptop CPU, so the gain is smaller than on real AWS, where each copy has its own CPU.
 - **Not load-tested on purpose:** login (protected by a strict rate limit and email codes) and Spoonacular imports (50 calls a day). During the test only, the per-address ingredient limit was raised (`INGREDIENTS_LIMIT=100000`) because k6 sends everything from one address.
 - **Since then the limits are per user after login** (plus a per-address flood guard). k6 uses one user from one address, so a new run needs both raised: `INGREDIENTS_LIMIT=100000 INGREDIENTS_IP_LIMIT=100000`.
+
+---
+
+# Update 2026-11-28: the design now RUNS (3 containers behind the load balancer)
+
+The service no longer runs as one Lambda behind API Gateway (both removed). `START.bat` starts:
+- **`import-api-1/2/3`**: 3 copies of the service.
+  - They have **no port on the PC** (like a private subnet) and run as the non-root `node` user.
+  - Each reads its secrets from **Secrets Manager** at start.
+  - Each sends its logs to CloudWatch `/ecs/recipe-import` (one stream per copy), where the metric filters and alarms read them.
+- **`import-lb`**: the load balancer (`lb.js`).
+  - Round robin and a health check every 3 s.
+  - Refuses bodies over 1 MB; trusts only the address nginx writes.
+- **nginx** sends `/auth`, `/api/auth`, `/api/admin`, `/import` and `/ingredients` to `import-lb`.
+
+Same design as on real AWS: ECS service (3 tasks) behind the ALB, task role `recipe-ecs-task-role`.
+
+## Crash test with the real containers (100 users, `docker kill` on copy 2 at about 40 s, restarted at about 70 s)
+
+| Version | Requests | Failed | p(95) | Slowest |
+|---|---|---|---|---|
+| First run | 18,018 | 0 | 23.8 ms | **30.09 s** |
+| After the fix below | 20,547 | **2 (0.01%)** | 73.6 ms | **0.95 s** |
+
+**What the first run showed:**
+- Requests already in progress on the killed copy got no error, only silence.
+- They waited for the load balancer's 30 s timeout before being retried.
+
+**The fix (`lb.js`):**
+- When the health check finds a copy dead, its in-progress requests are stopped at once.
+- A new connection that doesn't open within 2 s counts as a dead copy.
+- **Read requests (GET/HEAD/OPTIONS), and requests that never reached the copy,** are retried once on another copy.
+- **Requests that change data (POST/PATCH/DELETE)** get a quick 502 instead of a retry, because the dead copy may already have done them (no recipe saved twice). AWS's ALB uses the same rule.
+- The 2 failed requests are exactly those: POSTs that were in progress on the killed copy.
+
+**Load balancer log:**
+```
+[lb] import-api-2 failed: no answer
+[lb] import-api-2 is now UNHEALTHY (no answer)
+[lb] import-api-2 is now HEALTHY        <- after the copy was started again
+```
+
+**Rate limits across copies:** after the load test (run with raised limits), the normal limits counted
+25,727 requests from the PC's address in one 15-minute window and answered 429. The counters live in
+DynamoDB, so the per-address flood guard works whichever copy answers.

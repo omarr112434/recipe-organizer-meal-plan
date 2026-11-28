@@ -55,9 +55,10 @@ services:
       - floci
     restart: unless-stopped
 
-  # Auth service (Ahmed Bassem). This one-shot container DEPLOYS it to Floci and exits:
-  # Lambda + API Gateway + IAM + Secrets Manager + SES + DynamoDB + CloudWatch + EventBridge
-  # (import-service/infra/deploy/deploy.sh). The website then reaches it through API Gateway.
+  # Import & Ingredient service + login (Ahmed Bassem). This one-shot container sets up its AWS parts
+  # on Floci and exits: Secrets Manager, SES, DynamoDB, SQS + dead-letter queue, SNS alerts, IAM,
+  # CloudWatch logs/alarms, EventBridge + the two Lambdas (import worker, daily clean-up)
+  # (import-service/infra/deploy/deploy.sh). The service itself runs as import-api-1/2/3 below.
   # Secrets come from import-service/.env (never committed; if it is missing, auth is simply skipped).
   # JWT_SECRET comes from backend/.env (listed LAST, so it wins): the API and auth always share it.
   auth-deploy:
@@ -85,6 +86,86 @@ services:
       - "127.0.0.1:8080:8080"
     depends_on:
       - api
+
+  # ---------------------------------------------------------------------------------------------
+  # Import & Ingredient service (Ahmed Bassem): 3 identical COPIES behind a load balancer
+  # (horizontal scaling). On real AWS: ECS service "recipe-import-service" (3 tasks in 3 zones)
+  # behind the Application Load Balancer "recipe-import-alb" (see import-service/infra/scale).
+  #  - the copies have NO port on this PC: only the load balancer reaches them (= private subnet)
+  #  - each copy reads its secrets from Secrets Manager at start (SECRET_ID), never from a file
+  #  - all copies share their state through DynamoDB on Floci, so any copy can answer any request
+  #  - they start after auth-deploy has created the secret, tables, queue and log group
+  import-api-1:
+    profiles: ["app"]
+    build:
+      context: ../../import-service
+      dockerfile: Dockerfile
+    image: team07-import-api
+    environment: &import-copy-env
+      INSTANCE_ID: copy-1
+      PORT: "3001"
+      NODE_ENV: production
+      SECRET_ID: recipe-organizer/auth
+      AWS_ENDPOINT_URL: http://floci:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test        # Floci's dummy keys, not a secret
+      AWS_SECRET_ACCESS_KEY: test
+      RATE_LIMIT_TABLE: AuthRateLimits
+      IMPORT_DRAFTS_TABLE: ImportDrafts
+      IMPORT_QUEUE_URL: http://floci:4566/000000000000/recipe-import-queue
+      RECIPE_LIBRARY_URL: http://api:3000
+      SES_FROM: no-reply@recipe-organizer.test
+      COOKIE_SECURE: "false"         # plain http on this PC; true behind HTTPS on real AWS
+      TRUST_PROXY: "1"               # the real browser address comes from nginx -> load balancer
+      CORS_ORIGINS: http://localhost:8080
+      LOG_GROUP: /ecs/recipe-import  # every copy sends its log lines here (alarms read this group)
+    depends_on:
+      floci:
+        condition: service_started
+      auth-deploy:
+        condition: service_completed_successfully
+    restart: on-failure:3            # no import-service/.env on this PC -> it stops trying after 3
+
+  import-api-2:
+    profiles: ["app"]
+    image: team07-import-api
+    environment:
+      <<: *import-copy-env
+      INSTANCE_ID: copy-2
+    depends_on:
+      import-api-1:
+        condition: service_started
+    restart: on-failure:3
+
+  import-api-3:
+    profiles: ["app"]
+    image: team07-import-api
+    environment:
+      <<: *import-copy-env
+      INSTANCE_ID: copy-3
+    depends_on:
+      import-api-1:
+        condition: service_started
+    restart: on-failure:3
+
+  # The load balancer: round robin + health checks every 3 s; a dead copy is skipped.
+  # nginx (the website) sends /auth, /api/auth, /api/admin, /import, /ingredients here.
+  # Port 8081 is open only on THIS PC (127.0.0.1), for the k6 load tests.
+  import-lb:
+    profiles: ["app"]
+    image: team07-import-api
+    command: ["node", "infra/scale/lb.js", "import-api-1:3001", "import-api-2:3001", "import-api-3:3001"]
+    environment:
+      LB_PORT: "8081"
+      LB_BIND: 0.0.0.0
+      TRUST_FORWARDED_FOR: "1"       # nginx overwrites X-Forwarded-For with the real browser address
+    ports:
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      disable: true                  # the image's health check is for the copies, not the balancer
+    depends_on:
+      - import-api-1
+    restart: unless-stopped
 
 networks:
   default:

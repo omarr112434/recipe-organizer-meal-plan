@@ -1,6 +1,7 @@
 // End-to-end and security checks against the RUNNING website on Floci (Docker mode, START.bat).
-// Every request goes through the real path: browser address (nginx :8080) -> API Gateway -> Lambda,
-// or the API container (:3000) for the Recipe Library and the meal plan, exactly like the pages.
+// Every request goes through the real path: browser address (nginx :8080) -> load balancer ->
+// one of the 3 copies of the service, or the API container (:3000) for the Recipe Library and the
+// meal plan, exactly like the pages.
 //
 //   node infra/check-website.js            (from import-service/, with START.bat running)
 //
@@ -188,9 +189,14 @@ async function main() {
     api('DELETE', `/api/recipes/${recipeId}`, { auth: bobToken })]);
   record('S7', "Another user's draft / recipe (read, delete)", '404 x3', own.map((r) => r.status).join(','), own.every((r) => r.status === 404));
 
-  // S8 unknown routes are stopped at the gateway / API
-  const unknown = await Promise.all([site('GET', '/api/nope'), site('DELETE', '/api/ingredients'), site('GET', '/api/import/drafts')]);
-  record('S8', 'Unknown routes and methods', '404 x3', unknown.map((r) => r.status).join(','), unknown.every((r) => r.status === 404));
+  // S8 unknown routes: inside the service's area the login is checked FIRST, so without a login an
+  // unknown route gets 401 (nobody can probe which routes exist); with a login it is a plain 404
+  const unknownNoLogin = await Promise.all([site('DELETE', '/api/ingredients'), site('GET', '/api/import/drafts')]);
+  const unknown = await Promise.all([site('GET', '/api/nope'), site('DELETE', '/api/ingredients', { auth: bobToken }),
+    site('GET', '/api/import/drafts', { auth: bobToken })]);
+  record('S8', 'Unknown routes: no login -> 401 (no route probing), logged in -> 404', '401 x2, 404 x3',
+    `${unknownNoLogin.map((r) => r.status).join(',')}, ${unknown.map((r) => r.status).join(',')}`,
+    unknownNoLogin.every((r) => r.status === 401) && unknown.every((r) => r.status === 404));
 
   // S9 wrong password: same answer for a wrong password and an unknown email (no account guessing)
   const login = await Promise.all([

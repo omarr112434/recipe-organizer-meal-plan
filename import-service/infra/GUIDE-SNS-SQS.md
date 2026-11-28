@@ -185,13 +185,13 @@ awsl sqs get-queue-attributes --queue-url $QUEUE --attribute-names VisibilityTim
 
 **Step 3: The queue policy, so only your import service may send**
 ```bash
-awsl sqs set-queue-attributes --queue-url $QUEUE --attributes "{\"Policy\":\"{\\\"Version\\\":\\\"2012-10-17\\\",\\\"Statement\\\":[{\\\"Sid\\\":\\\"OnlyTheImportService\\\",\\\"Effect\\\":\\\"Allow\\\",\\\"Principal\\\":{\\\"AWS\\\":\\\"arn:aws:iam::$ACCOUNT:role/auth-api-role\\\"},\\\"Action\\\":\\\"sqs:SendMessage\\\",\\\"Resource\\\":\\\"$QUEUE_ARN\\\"}]}\"}"
+awsl sqs set-queue-attributes --queue-url $QUEUE --attributes "{\"Policy\":\"{\\\"Version\\\":\\\"2012-10-17\\\",\\\"Statement\\\":[{\\\"Sid\\\":\\\"OnlyTheImportService\\\",\\\"Effect\\\":\\\"Allow\\\",\\\"Principal\\\":{\\\"AWS\\\":\\\"arn:aws:iam::$ACCOUNT:role/recipe-ecs-task-role\\\"},\\\"Action\\\":\\\"sqs:SendMessage\\\",\\\"Resource\\\":\\\"$QUEUE_ARN\\\"}]}\"}"
 ```
-A **resource policy** on the queue itself: only the role your import service wears (`auth-api-role`) may **send**. Even another role in the same account with broad rights can't push fake jobs.
+A **resource policy** on the queue itself: only the role the copies of your import service wear (`recipe-ecs-task-role`) may **send**. Even another role in the same account with broad rights can't push fake jobs.
 
 **Step 4: Allow the import service to send (its IAM role)**
 ```bash
-awsl iam put-role-policy --role-name auth-api-role --policy-name send-import-jobs --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"SendToTheImportQueueOnly\",\"Effect\":\"Allow\",\"Action\":\"sqs:SendMessage\",\"Resource\":\"$QUEUE_ARN\"}]}"
+awsl iam put-role-policy --role-name recipe-ecs-task-role --policy-name send-import-jobs --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"SendToTheImportQueueOnly\",\"Effect\":\"Allow\",\"Action\":\"sqs:SendMessage\",\"Resource\":\"$QUEUE_ARN\"}]}"
 ```
 Both sides must agree: the **queue policy** (step 3) says who may come in, and the **role policy** (step 4) says where the service may go. Only `SendMessage`, only this queue.
 
@@ -221,7 +221,7 @@ The worker may only:
 It **can't** send to the queue, so a worker bug can't create endless jobs.
 
 **Step 6: The worker Lambda (code changes, see Section 2.2)**
-Packaging a Lambda is mechanical (zip the code plus packages), so it's added to `infra/deploy/deploy.sh`. It creates `import-worker` with handler `src/worker.handler`, role `import-worker-role`, **timeout 15 s**, and the same environment variables as `auth-api`. Then run `START.bat`, or only the deploy container:
+Packaging a Lambda is mechanical (zip the code plus packages), so it's added to `infra/deploy/deploy.sh`. It creates `import-worker` with handler `src/worker.handler`, role `import-worker-role`, **timeout 15 s**, and the same settings as the service copies. Then run `START.bat`, or only the deploy container:
 ```bash
 docker compose -f infra/floci/docker-compose.yml --profile app up -d --build auth-deploy
 ```

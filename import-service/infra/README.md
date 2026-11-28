@@ -1,64 +1,82 @@
-# Auth service on Floci (AWS) - Ahmed Bassem
+# Import & Ingredient service + login on Floci (AWS) - Ahmed Bassem
 
-`START.bat` (or `docker compose -f infra/floci/docker-compose.yml --profile app up -d --build`) runs the
-one-shot container **auth-deploy**, which runs `deploy/deploy.sh` against Floci. Run it again any time:
-every step creates what is missing and updates what exists.
+`START.bat` (or `docker compose -f infra/floci/docker-compose.yml --profile app up -d --build`):
+1. runs the one-shot container **auth-deploy**, which sets up the AWS parts with `deploy/deploy.sh`
+   (run it again any time: every step creates what is missing and updates what exists);
+2. then starts **3 copies** of the service (`import-api-1/2/3`) and the **load balancer** (`import-lb`).
 
 ```
-browser -> nginx (localhost:8080) -> API Gateway "recipeauth" -> Lambda "auth-api" -> Neon Postgres (auth DB)
-                                                                      |-> Secrets Manager  (DB URL, JWT/OTP secrets)
-                                                                      |-> SES              (email codes)
-                                                                      |-> DynamoDB         (rate-limit counters)
-                                                                      '-> CloudWatch Logs  -> metric filters -> alarms
-EventBridge "auth-cleanup-daily" -> Lambda "auth-cleanup" -> Neon (removes expired data)
+browser -> nginx (localhost:8080) -> load balancer import-lb (round robin, health checks every 3 s)
+             /auth /api/auth /api/admin        |-> copy 1  (import-api-1)   \
+             /import /ingredients ...          |-> copy 2  (import-api-2)    } same image, no port on the PC
+                                               '-> copy 3  (import-api-3)   /
+each copy:  Secrets Manager (read once at start) . Neon Postgres (users, ingredient dictionary)
+            DynamoDB (rate limits, drafts: shared by all copies) . SES (email codes)
+            SQS recipe-import-queue (import jobs) . CloudWatch Logs /ecs/recipe-import -> filters -> alarms -> SNS
+SQS recipe-import-queue -> Lambda import-worker (2 at a time) -> Spoonacular -> draft in DynamoDB
+                        '-> after 3 failed tries: recipe-import-dlq -> alarm -> SNS
+EventBridge auth-cleanup-daily -> Lambda auth-cleanup -> Neon (removes expired data)
 ```
+
+On real AWS the copies are the ECS service `recipe-import-service` (3 tasks in 3 Availability Zones) behind
+the Application Load Balancer `recipe-import-alb` (HTTPS with an ACM certificate). Those were created by
+hand on Floci and are documented in `scale/RESULTS.md`; Floci records them but does not run them, so the
+same design runs here as containers.
 
 | AWS service | Name | Why |
 |---|---|---|
-| Lambda | `auth-api`, `auth-cleanup` | Runs the same Express app (serverless-http); clean-up job |
-| API Gateway (HTTP) | `recipeauth` (fixed id) | Only 6 routes reach the code; throttling 20 req/s, burst 50 |
-| IAM | `auth-api-role`, `auth-cleanup-role` | One role per function, only its own resources (see `iam/`) |
-| Secrets Manager | `recipe-organizer/auth` | Secrets are read at start-up, never stored in Lambda settings |
+| ECS (design) / containers (running) | `recipe-import-service` / `import-api-1/2/3` | 3 identical copies; a crashed copy is skipped and replaced |
+| Load balancer (ALB design / `import-lb` running) | `recipe-import-alb` / `import-lb` | One address, round robin, health checks, 1 MB body limit |
+| IAM | `recipe-ecs-task-role`, `import-worker-role`, `auth-cleanup-role` | One role per program, only its own resources (see `iam/`) |
+| Secrets Manager | `recipe-organizer/auth` | Secrets are read at start-up, never in the image, compose file or logs |
 | SES | `no-reply@recipe-organizer.test` | Sends the 6-digit codes (Floci keeps them at `/_aws/ses`) |
-| DynamoDB | `AuthRateLimits` (TTL `expiresAt`) | Rate limits shared by every Lambda copy |
-| CloudWatch Logs | `/aws/lambda/auth-api`, `/aws/lambda/auth-cleanup` (14 days) | Pure JSON lines, no secrets |
-| CloudWatch metrics + alarms | namespace `RecipeOrganizer/Auth` | brute force, token theft, 5xx, admin probing |
+| DynamoDB | `AuthRateLimits`, `ImportDrafts` (TTL `expiresAt`) | State shared by every copy (rate limits, 1-hour drafts) |
+| SQS | `recipe-import-queue`, `recipe-import-dlq` | Imports wait in line; failing jobs end in the dead-letter queue |
+| Lambda | `import-worker`, `auth-cleanup` | Queue jobs (2 at a time); daily clean-up |
+| SNS | `recipe-security-alerts` | Every alarm emails the admin (+ a test inbox queue as evidence) |
+| CloudWatch Logs | `/ecs/recipe-import`, `/aws/lambda/<fn>` (14 days) | Pure JSON lines, no secrets |
+| CloudWatch metrics + alarms | namespace `RecipeOrganizer/Auth`, `AWS/SQS` | brute force, token theft, 5xx, admin probing, SSRF, quota, queue |
 | EventBridge | `auth-cleanup-daily` (`rate(1 day)`) | Deletes expired codes/tokens/devices and unverified sign-ups |
+
+Removed (the old model): the `auth-api` Lambda and its API Gateway `recipeauth`. The deploy script deletes
+them from Floci if they are still there.
 
 ## Secrets on a new PC
 
-The deploy needs `import-service/.env` (Neon passwords, `OTP_SECRET`). It is **never** in Git: get it
-privately from Ahmed Bassem. Without it the deploy prints a message, skips the auth service and exits
-normally; the rest of the app still runs. `JWT_SECRET` always comes from `backend/.env`, so the Meal Plan
-API and the auth service share it on every PC.
+The deploy needs `import-service/.env` (Neon passwords, `OTP_SECRET`, the Spoonacular key). It is **never**
+in Git: get it privately from Ahmed Bassem. Without it the deploy prints a message and skips this service
+(the copies stop after 3 tries); the rest of the app still runs. `JWT_SECRET` always comes from
+`backend/.env`, so the Meal Plan API and this service share it on every PC.
 
 ## Useful commands (Git Bash)
 
 ```bash
-export AWS_PROFILE=floci MSYS_NO_PATHCONV=1
-aws logs tail /aws/lambda/auth-api --since 15m --format short          # security events
-aws cloudwatch describe-alarms --query 'MetricAlarms[].[AlarmName,StateValue]' --output table
-aws dynamodb scan --table-name AuthRateLimits --query 'Items[].[id.S,hits.N]' --output table
-aws lambda invoke --function-name auth-cleanup out.json && cat out.json  # run the clean-up now
-aws iam get-role-policy --role-name auth-api-role --policy-name auth-api-role-permissions
+export AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 MSYS_NO_PATHCONV=1
+awsl() { aws --endpoint-url http://localhost:4566 "$@"; }
+docker compose -f ../infra/floci/docker-compose.yml logs -f import-lb       # round robin + health changes
+for i in 1 2 3 4 5 6; do curl -s -o /dev/null -D - http://localhost:8081/api/import-service/health | grep -i x-served-by; done
+awsl logs filter-log-events --log-group-name /ecs/recipe-import --filter-pattern '{ $.type = "security" }' --query 'events[-5:].message' --output text
+awsl cloudwatch describe-alarms --query 'MetricAlarms[].[AlarmName,StateValue]' --output table
+awsl iam get-role-policy --role-name recipe-ecs-task-role --policy-name recipe-ecs-task-role-permissions
 ```
 
 ## Lab / TA warnings we follow
 
-- [x] `MSYS_NO_PATHCONV=1` in Git Bash, `'$default'` stage in single quotes.
-- [x] API address `http://<id>.execute-api.localhost.floci.io:4566`, not the Docker-only invoke URL.
-- [x] `lambda add-permission` so only our API (and the EventBridge rule) can invoke the functions.
+- [x] `MSYS_NO_PATHCONV=1` in Git Bash.
 - [x] Least privilege: no `*` actions, every resource named; Floci stores IAM but does not enforce it,
       so the policies are written exactly as real AWS needs them.
-- [x] The Lambda zip never contains `.env`, tests or keys (built from a clean image).
-- [x] No secrets in Lambda environment variables (only the secret's *name*).
+- [x] The image never contains `.env`, tests or keys (`.dockerignore` + only code folders copied), and the
+      copies run as the unprivileged `node` user.
+- [x] Secrets only in Secrets Manager; the compose file has only the secret's *name*.
+- [x] The copies have no port on the PC: only the load balancer reaches them (like a private subnet).
 - [x] Logs never contain passwords, codes or tokens; emails are masked.
-- [x] Region `us-east-1`, account `000000000000` on Floci; same script works on real AWS.
-- [x] Cost: pay-per-request DynamoDB, 14-day log retention, small Lambda memory.
+- [x] Region `us-east-1`, account `000000000000` on Floci; the same script works on real AWS.
+- [x] Cost: pay-per-request DynamoDB, 14-day log retention, small copies (min 2, max 4 on AWS).
 
 ## Known limits (honest)
 
-- Floci's API Gateway does not add the caller's IP to `X-Forwarded-For`; nginx sets it. Someone calling
-  the gateway port directly could pick their own IP for rate limiting. Floci only listens on 127.0.0.1,
-  and on real AWS the gateway adds the true IP itself, so this only affects the local copy.
-- Floci accepts the throttling settings but may not enforce them; the DynamoDB per-IP limits always apply.
+- On this PC the website is plain http (no certificate); the AWS design uses HTTPS on the load balancer.
+- The load balancer trusts the address nginx writes in `X-Forwarded-For`; its port 8081 is open only on
+  this PC (for k6). On AWS the ALB adds the true client address itself.
+- Floci records ECS, the ALB and auto scaling but does not run them; the k6 tests (`scale/RESULTS.md`)
+  show the same design working with real copies.
