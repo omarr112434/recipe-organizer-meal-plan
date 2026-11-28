@@ -73,21 +73,28 @@ awsl iam get-role-policy --role-name recipe-ecs-task-role --policy-name recipe-e
 - [x] Region `us-east-1`, account `000000000000` on Floci; the same script works on real AWS.
 - [x] Cost: pay-per-request DynamoDB, 14-day log retention, small copies (min 2, max 4 on AWS).
 
-## The pages on the S3 website
+## The website on S3 + CloudFront
 
-The team website is one S3 bucket (`team07-meal-plan-web`, static website hosting): Omar's pages at the root,
-Shakib's in `recipes/` (both from `DEPLOY-FLOCI.bat`), mine in `auth/`, `import/` and `ingredients/`:
+**Open the website at http://recipe-organizer.localhost:4566** (CloudFront). The pages are in one S3 bucket
+(`team07-meal-plan-web`): Omar's at the root, Shakib's in `recipes/` (both from `DEPLOY-FLOCI.bat`), mine in
+`auth/`, `import/` and `ingredients/`:
 ```bash
 bash import-service/infra/deploy/deploy-web.sh   # after START.bat and DEPLOY-FLOCI.bat
 ```
-- One bucket = one address: one login works on every page, and the links between pages keep working.
-- My pages call the API at `API_ORIGIN` (`auth/js/api-origin.js`, set by the script): the service's front door
-  (nginx -> load balancer -> 3 copies). Only that address may be called (CSP), and the service only
-  accepts this website (`CORS_ORIGINS`).
-- A bucket sends no headers, so each page carries its CSP as a `<meta>` copy.
-- The refresh cookie stays `SameSite=Strict` (no CSRF), so it is not sent from the S3 address: a login
-  there lasts the 15 minutes of the access token. On real AWS, CloudFront in front of the bucket and
-  the load balancer gives one HTTPS address, so the cookie and the security headers work there too.
+CloudFront distribution (alias `recipe-organizer.localhost`), made by that script:
+- `/*` -> the S3 bucket (the pages).
+- `/api/auth/*`, `/api/admin/*`, `/api/import*`, `/api/ingredients*` -> nginx -> load balancer -> the 3 copies.
+- Pages and API share one address, so the login cookies (stay logged in, trusted device) work and stay
+  `SameSite=Strict` (no CSRF), and my API needs no CORS there.
+- A response headers policy adds what a bucket can't send: `X-Frame-Options: DENY` (no clickjacking),
+  `X-Content-Type-Options: nosniff`, a referrer policy. Each page also carries its CSP as a `<meta>`.
+- Floci refuses private CloudFront origins (SSRF protection); `docker-compose.yml` allows exactly one: `web`.
+- Omar's pages call his API Gateway, which allows this address (`infra/floci/deploy/deploy.js`, CORS).
+- "Log out" also stops trusting the device (safe on shared computers): the next login asks for a code.
+
+The plain S3 address (`http://team07-meal-plan-web.s3-website-us-east-1.localhost:4566`) still works, but it
+is another site than the API, so the strict cookies are not sent there: a login lasts 15 minutes.
+On real AWS: the same distribution with an ACM certificate (HTTPS) and a Route 53 name.
 
 ## Known limits (honest)
 

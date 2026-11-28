@@ -29,6 +29,10 @@ services:
       FLOCI_SERVICES_LAMBDA_DOCKER_NETWORK: team07_net
       # the console has no login, so keep it on this PC too
       FLOCI_SERVICES_UI_BIND_ADDRESS: "127.0.0.1"
+      # CloudFront (the website address, import-service/infra/deploy/deploy-web.sh) may forward the
+      # login / import API paths to our nginx ("web"). Floci refuses private origins by default
+      # (SSRF protection): this allows exactly that ONE host, nothing else.
+      FLOCI_SERVICES_CLOUDFRONT_ALLOWED_PRIVATE_ORIGIN_HOSTS: web
 
   api:
     profiles: ["app"]
