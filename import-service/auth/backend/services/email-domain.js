@@ -8,6 +8,7 @@ const log = require('../../../src/shared/log');
 
 const TIMEOUT_MS = 3000;
 const CACHE_MINUTES = 10;
+const CACHE_MAX = 1000; // DoS: made-up domains can't grow the cache without limit
 const cache = new Map(); // domain -> { ok, until }  (so we don't ask DNS for gmail.com every time)
 
 function withTimeout(promise) {
@@ -38,6 +39,7 @@ async function domainAcceptsEmail(domain) {
     }
   }
 
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value); // forget the oldest
   cache.set(domain, { ok, until: Date.now() + CACHE_MINUTES * 60 * 1000 });
   return ok;
 }

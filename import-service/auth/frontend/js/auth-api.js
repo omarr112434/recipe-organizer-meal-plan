@@ -46,7 +46,7 @@ async function saveInitials(token) {
     const response = await fetch(`${window.API_ORIGIN || ''}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) return;
     const { user } = await response.json();
-    const words = String(user.displayName || '').trim().split(/s+/).filter(Boolean);
+    const words = String(user.displayName || '').trim().split(/\s+/).filter(Boolean);
     const initials = words.slice(0, 2).map((word) => [...word][0].toUpperCase()).join('');
     if (initials) sessionStorage.setItem('profileInitials', initials);
   } catch {
